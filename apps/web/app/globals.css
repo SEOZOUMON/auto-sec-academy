@@ -197,6 +197,41 @@ input {
   padding-top: 36px;
 }
 
+.statsGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 24px 0 34px;
+}
+
+.statCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: grid;
+  gap: 5px;
+  padding: 16px;
+}
+
+.statCard strong {
+  color: var(--text);
+  font-size: 1.4rem;
+}
+
+.statCard span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.statCard.highlight {
+  border-color: var(--accent);
+}
+
+.statCard.highlight strong {
+  color: var(--accent);
+  font-size: 1.05rem;
+}
+
 .sectionHeading {
   align-items: flex-end;
   display: flex;
@@ -222,6 +257,42 @@ input {
 
 .pathIntro {
   padding: 14px 0 4px;
+}
+
+.pathTitleRow {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.pathTitleRow .level {
+  margin-bottom: 0;
+}
+
+.levelBadge {
+  border-radius: 999px;
+  font-size: 0.7rem;
+  padding: 5px 9px;
+}
+
+.levelBadge.beginner {
+  background: #173c4a;
+  color: #7bd8ef;
+}
+
+.levelBadge.intermediate {
+  background: #273f54;
+  color: #9dc5ff;
+}
+
+.levelBadge.advanced {
+  background: #413752;
+  color: #d3a8ff;
+}
+
+.levelBadge.expert {
+  background: #4a392d;
+  color: #ffc078;
 }
 
 .pathIntro > p:last-child {
@@ -753,5 +824,9 @@ input {
   .sectionHeading {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .statsGrid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }

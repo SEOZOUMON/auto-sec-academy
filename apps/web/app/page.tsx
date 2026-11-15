@@ -79,6 +79,15 @@ export default function Home() {
   const progressPercent = modules.length
     ? Math.round((completedModules / modules.length) * 100)
     : 0;
+  const levelLabels: Record<string, string> = {
+    beginner: "Débutant",
+    intermediate: "Intermédiaire",
+    advanced: "Avancé",
+    expert: "Expert",
+  };
+  const currentPathIndex = paths.findIndex((path) =>
+    path.modules.some((module) => !progress[module.id]),
+  );
 
   async function ensureUser() {
     if (userId) {
@@ -147,6 +156,24 @@ export default function Home() {
           </div>
           <span className="progress">{progressPercent}% terminé</span>
         </div>
+        <div className="statsGrid">
+          <div className="statCard">
+            <strong>{paths.length}</strong>
+            <span>niveaux</span>
+          </div>
+          <div className="statCard">
+            <strong>{modules.length}</strong>
+            <span>modules</span>
+          </div>
+          <div className="statCard">
+            <strong>{completedModules}</strong>
+            <span>terminés</span>
+          </div>
+          <div className="statCard highlight">
+            <strong>{currentPathIndex >= 0 ? levelLabels[paths[currentPathIndex].level] : "Expert"}</strong>
+            <span>prochaine étape</span>
+          </div>
+        </div>
 
         {loading && <p className="feedback">Chargement du parcours...</p>}
         {error && <p className="feedback error">{error}</p>}
@@ -158,7 +185,10 @@ export default function Home() {
           {paths.map((path) => (
             <article className="pathBlock" key={path.id}>
               <div className="pathIntro">
-                <p className="level">NIVEAU {path.level.toUpperCase()}</p>
+                <div className="pathTitleRow">
+                  <p className="level">NIVEAU {path.order_index}</p>
+                  <span className={`levelBadge ${path.level}`}>{levelLabels[path.level]}</span>
+                </div>
                 <h3>{path.title}</h3>
                 <p>{path.description}</p>
               </div>
