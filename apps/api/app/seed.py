@@ -270,6 +270,128 @@ def seed_commands(db: Session) -> None:
     db.commit()
 
 
+def seed_learning_levels(db: Session) -> None:
+    levels = [
+        (
+            "intermediaire-can-uds",
+            "Niveau intermédiaire · Réseaux et diagnostic",
+            "Approfondir CAN, CAN-FD, ISO-TP et les bases du diagnostic UDS.",
+            "intermediate",
+            [
+                (
+                    "can-fd-et-arbitrage",
+                    "CAN-FD et arbitrage",
+                    "Comprendre les différences entre CAN classique et CAN-FD.",
+                    45,
+                ),
+                (
+                    "iso-tp-transport",
+                    "Transport ISO-TP",
+                    "Découvrir le transport de messages longs sur un réseau CAN.",
+                    40,
+                ),
+                (
+                    "introduction-uds",
+                    "Introduction au diagnostic UDS",
+                    "Identifier les services de diagnostic dans un scénario simulé.",
+                    50,
+                ),
+            ],
+        ),
+        (
+            "avance-tara-automobile",
+            "Niveau avancé · Analyse et méthodologie",
+            "Passer de l’observation à l’analyse de risques et à la défense.",
+            "advanced",
+            [
+                (
+                    "modelisation-menaces",
+                    "Modélisation des menaces",
+                    "Construire une première analyse de menace pour une fonction véhicule.",
+                    55,
+                ),
+                (
+                    "tara-et-cybersecurite",
+                    "Méthodologie TARA",
+                    "Évaluer les actifs, scénarios d’attaque et objectifs de sécurité.",
+                    60,
+                ),
+                (
+                    "securite-passerelles",
+                    "Sécurité des passerelles",
+                    "Analyser la segmentation et les contrôles entre réseaux embarqués.",
+                    50,
+                ),
+            ],
+        ),
+        (
+            "expert-ingenierie-cyber",
+            "Niveau expert · Ingénierie et conformité",
+            "Relier architecture, développement sécurisé, validation et conformité.",
+            "expert",
+            [
+                (
+                    "iso-sae-21434",
+                    "ISO/SAE 21434",
+                    "Situer les activités de cybersécurité dans le cycle de vie véhicule.",
+                    70,
+                ),
+                (
+                    "iso-26262-et-cyber",
+                    "ISO 26262 et cybersécurité",
+                    "Comprendre les interactions entre sûreté de fonctionnement et cyber.",
+                    65,
+                ),
+                (
+                    "validation-sil-hil",
+                    "Validation SIL et HIL",
+                    "Préparer une stratégie de validation sur banc virtuel et matériel.",
+                    75,
+                ),
+            ],
+        ),
+    ]
+
+    for path_slug, title, description, level, module_specs in levels:
+        path = db.scalar(select(LearningPath).where(LearningPath.slug == path_slug))
+        if not path:
+            path = LearningPath(
+                slug=path_slug,
+                title=title,
+                description=description,
+                level=level,
+                order_index={"intermediate": 2, "advanced": 3, "expert": 4}[level],
+                is_published=True,
+            )
+            db.add(path)
+            db.flush()
+
+        for index, (module_slug, module_title, module_description, minutes) in enumerate(
+            module_specs, start=1
+        ):
+            module = db.scalar(select(Module).where(Module.slug == module_slug))
+            if not module:
+                module = Module(
+                    slug=module_slug,
+                    title=module_title,
+                    description=module_description,
+                    level=level,
+                    estimated_minutes=minutes,
+                    is_published=True,
+                )
+                db.add(module)
+                db.flush()
+            relation = db.scalar(
+                select(PathModule).where(
+                    PathModule.path_id == path.id,
+                    PathModule.module_id == module.id,
+                )
+            )
+            if not relation:
+                db.add(PathModule(path_id=path.id, module_id=module.id, order_index=index))
+    db.commit()
+
+
 def seed_labs(db: Session) -> None:
     if db.scalar(select(Lab).limit(1)):
         return
