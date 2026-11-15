@@ -2,10 +2,12 @@ import type { CurriculumModule } from "../data/curriculum";
 
 export type LocalProgress = {
   moduleId: string;
-  status: "in_progress" | "completed";
+  status: "todo" | "in_progress" | "mastered" | "completed";
   progressPercent: number;
   updatedAt: string;
 };
+
+export type RoadmapStatus = "todo" | "in_progress" | "mastered";
 
 export type LocalQuizScore = {
   moduleId: string;
@@ -34,6 +36,21 @@ function write<T>(key: string, value: T[]) {
 
 export function getLocalProgress(): LocalProgress[] {
   return read<LocalProgress>(progressKey);
+}
+
+export function getRoadmapStatus(moduleId: string): RoadmapStatus {
+  const status = getLocalProgress().find((item) => item.moduleId === moduleId)?.status;
+  if (status === "completed" || status === "mastered") return "mastered";
+  if (status === "in_progress") return "in_progress";
+  return "todo";
+}
+
+export function saveRoadmapStatus(moduleId: string, status: RoadmapStatus) {
+  return saveLocalProgress({
+    moduleId,
+    status: status === "mastered" ? "mastered" : status,
+    progressPercent: status === "mastered" ? 100 : status === "in_progress" ? 25 : 0,
+  });
 }
 
 export function saveLocalProgress(progress: Omit<LocalProgress, "updatedAt">) {
