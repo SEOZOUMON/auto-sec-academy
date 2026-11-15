@@ -10,6 +10,7 @@ from app.models import (
     Badge,
     Command,
     Lab,
+    LabAttempt,
     Module,
     ModulePrerequisite,
     ModuleQuiz,
@@ -203,6 +204,11 @@ def submit_lab_flag(
     )
     if not lab:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Laboratoire introuvable")
+    if not payload.user_id or not db.get(User, payload.user_id):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Connecte-toi pour enregistrer ta progression de laboratoire",
+        )
 
     submitted_hash = hashlib.sha256(payload.flag.strip().encode("utf-8")).hexdigest()
     matching_flag = next(
@@ -210,15 +216,37 @@ def submit_lab_flag(
         None,
     )
     if not matching_flag:
+        attempt = LabAttempt(
+            user_id=payload.user_id,
+            lab_id=lab_id,
+            submitted_flag=payload.flag.strip(),
+            is_correct=False,
+            points=0,
+        )
+        db.add(attempt)
+        db.commit()
+        db.refresh(attempt)
         return {
             "correct": False,
             "points": 0,
             "message": "Flag incorrect. Observe les trames et vérifie ton hypothèse.",
+            "attempt_id": attempt.id,
         }
+    attempt = LabAttempt(
+        user_id=payload.user_id,
+        lab_id=lab_id,
+        submitted_flag=payload.flag.strip(),
+        is_correct=True,
+        points=matching_flag.points,
+    )
+    db.add(attempt)
+    db.commit()
+    db.refresh(attempt)
     return {
         "correct": True,
         "points": matching_flag.points,
         "message": "Flag validé. Tu as identifié le signal attendu.",
+        "attempt_id": attempt.id,
     }
 
 
@@ -444,4 +472,22 @@ def get_dashboard(user_id: int, db: Session = Depends(get_db)) -> dict:
             for item in badges
         ],
         "recent_progress": recent_progress,
+        "completed_labs": len(
+            {
+                attempt.lab_id
+                for attempt in db.scalars(
+                    select(LabAttempt).where(
+                        LabAttempt.user_id == user_id,
+                        LabAttempt.is_correct.is_(True),
+                    )
+                ).all()
+            }
+        ),
+        "total_lab_points": db.scalar(
+            select(func.coalesce(func.sum(LabAttempt.points), 0)).where(
+                LabAttempt.user_id == user_id,
+                LabAttempt.is_correct.is_(True),
+            )
+        )
+        or 0,
     }

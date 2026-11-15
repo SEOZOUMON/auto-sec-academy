@@ -733,7 +733,7 @@ input {
 .profileStats {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   margin: 24px 0;
 }
 
@@ -817,6 +817,10 @@ input {
 }
 
 @media (max-width: 800px) {
+  .profileStats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
   .profileColumns {
     grid-template-columns: 1fr;
   }
