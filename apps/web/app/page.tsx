@@ -43,7 +43,23 @@ export default function Home() {
   useEffect(() => {
     const storedUserId = window.localStorage.getItem("auto-sec-user-id");
     if (storedUserId) {
-      setUserId(Number(storedUserId));
+      const currentUserId = Number(storedUserId);
+      setUserId(currentUserId);
+      fetch(`${apiUrl}/api/v1/users/${currentUserId}/progress`)
+        .then(async (response) => {
+          if (!response.ok) {
+            throw new Error("Impossible de charger ta progression.");
+          }
+          return response.json() as Promise<Progress[]>;
+        })
+        .then((savedProgress) => {
+          setProgress(
+            Object.fromEntries(
+              savedProgress.map((item) => [item.module_id, item]),
+            ),
+          );
+        })
+        .catch((requestError: Error) => setError(requestError.message));
     }
 
     fetch(`${apiUrl}/api/v1/paths`)
