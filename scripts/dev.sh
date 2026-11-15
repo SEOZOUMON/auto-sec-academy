@@ -43,7 +43,7 @@ if [ ! -x "$PYTHON_BIN" ]; then
 fi
 
 echo "Vérification des dépendances Python..."
-"$PIP_BIN" install -r "$API_DIR/requirements.txt"
+"$PIP_BIN" install --upgrade --no-cache-dir -r "$API_DIR/requirements.txt"
 
 if [ ! -d "$WEB_DIR/node_modules" ]; then
   echo "Installation des dépendances frontend..."
