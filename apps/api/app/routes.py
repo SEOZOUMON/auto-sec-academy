@@ -6,7 +6,7 @@ from app.database import get_db
 from app.models import LearningPath, Module, PathModule, User, UserProgress
 from app.schemas import (
     LearningPathResponse,
-    ModuleResponse,
+    ModuleDetailResponse,
     ProgressResponse,
     ProgressUpdate,
     UserCreate,
@@ -52,9 +52,13 @@ def list_learning_paths(db: Session = Depends(get_db)) -> list[dict]:
     ]
 
 
-@router.get("/modules/{module_id}", response_model=ModuleResponse)
+@router.get("/modules/{module_id}", response_model=ModuleDetailResponse)
 def get_module(module_id: int, db: Session = Depends(get_db)) -> Module:
-    module = db.get(Module, module_id)
+    module = db.scalar(
+        select(Module)
+        .options(joinedload(Module.lessons))
+        .where(Module.id == module_id)
+    )
     if not module or not module.is_published:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module introuvable")
     return module

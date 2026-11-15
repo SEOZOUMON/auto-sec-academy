@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 type Module = {
   id: number;
@@ -194,19 +195,27 @@ export default function Home() {
                             ? "Terminé"
                             : `${module.estimated_minutes} min`}
                         </span>
-                        <button
-                          className="secondaryButton"
-                          disabled={savingModule === module.id}
-                          onClick={() =>
-                            updateModuleProgress(module.id, !completed)
-                          }
-                        >
-                          {savingModule === module.id
-                            ? "Enregistrement..."
-                            : completed
-                              ? "Reprendre"
-                              : "Commencer"}
-                        </button>
+                        <div className="cardActions">
+                          <Link
+                            className="secondaryButton"
+                            href={`/modules/${module.id}`}
+                          >
+                            Voir le cours
+                          </Link>
+                          <button
+                            className="secondaryButton"
+                            disabled={savingModule === module.id}
+                            onClick={() =>
+                              updateModuleProgress(module.id, !completed)
+                            }
+                          >
+                            {savingModule === module.id
+                              ? "Enregistrement..."
+                              : completed
+                                ? "Reprendre"
+                                : "Commencer"}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>

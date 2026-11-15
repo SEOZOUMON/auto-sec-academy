@@ -171,6 +171,55 @@ input {
   margin-top: 18px;
 }
 
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backLink {
+  color: var(--accent);
+  display: inline-block;
+  margin-bottom: 36px;
+  text-decoration: none;
+}
+
+.moduleHero {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 40px;
+}
+
+.lessonList {
+  display: grid;
+  gap: 14px;
+  margin: 34px 0;
+  max-width: 780px;
+}
+
+.lesson,
+.completion {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.lesson h2,
+.completion h2 {
+  font-size: 1.4rem;
+  margin-bottom: 12px;
+}
+
+.lesson p:last-child,
+.completion p {
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.completion {
+  max-width: 780px;
+}
+
 .secondaryButton {
   background: transparent;
   border: 1px solid var(--accent);
