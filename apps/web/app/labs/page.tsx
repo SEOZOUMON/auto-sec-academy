@@ -10,6 +10,7 @@ type Lab = {
   objectives: string;
   difficulty: string;
   estimated_minutes: number;
+  scenario_type: string;
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -46,6 +47,7 @@ export default function LabsPage() {
               <span className="available">{lab.difficulty}</span>
               <span className="progress">{lab.estimated_minutes} min</span>
             </div>
+            <p className="labType">{lab.scenario_type.replace("can_", "CAN · ").replace("_", " ")}</p>
             <h2>{lab.title}</h2>
             <p>{lab.description}</p>
             <div className="objectiveBox">

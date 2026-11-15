@@ -562,29 +562,92 @@ def seed_level_content(db: Session) -> None:
 
 
 def seed_labs(db: Session) -> None:
-    if db.scalar(select(Lab).limit(1)):
-        return
+    lab_specs = [
+        (
+            "observer-bus-can-virtuel",
+            "Observer un bus CAN virtuel",
+            "Analyse un flux de trames simulées et identifie le message associé à la vitesse du véhicule.",
+            "Utiliser l’observation, reconnaître un identifiant CAN et documenter une hypothèse sans injecter de trames.",
+            "beginner",
+            20,
+            "can_observation",
+            "Identifiant du signal vitesse",
+            "CAN-OBS-180",
+            100,
+        ),
+        (
+            "replay-can-controle",
+            "Replay contrôlé sur CAN",
+            "Compare deux séquences virtuelles et détecte la répétition d’un message dans un scénario autorisé.",
+            "Repérer une séquence répétée, distinguer une observation d’un replay et expliquer le risque.",
+            "intermediate",
+            30,
+            "can_replay",
+            "Séquence répétée",
+            "CAN-REPLAY-2A0",
+            150,
+        ),
+        (
+            "spoofing-signal-simule",
+            "Spoofing d’un signal simulé",
+            "Identifie une trame incohérente dans un tableau de bord virtuel sans toucher à un système réel.",
+            "Comparer la cohérence d’un signal, repérer une anomalie et proposer un contrôle défensif.",
+            "advanced",
+            35,
+            "can_spoofing",
+            "Signal incohérent",
+            "CAN-SPOOF-310",
+            200,
+        ),
+        (
+            "fuzzing-ecu-virtuel",
+            "Fuzzing encadré d’un ECU virtuel",
+            "Observe les réponses d’un ECU simulé à des entrées invalides pré-générées.",
+            "Classer les réponses, identifier une entrée rejetée et recommander une mesure de robustesse.",
+            "expert",
+            40,
+            "can_fuzzing",
+            "Réponse ECU anormale",
+            "CAN-FUZZ-7E0",
+            250,
+        ),
+    ]
 
-    lab = Lab(
-        slug="observer-bus-can-virtuel",
-        title="Observer un bus CAN virtuel",
-        description="Analyse un flux de trames simulées et identifie le message associé à la vitesse du véhicule.",
-        objectives="Utiliser l’observation, reconnaître un identifiant CAN et documenter une hypothèse sans injecter de trames.",
-        difficulty="beginner",
-        estimated_minutes=20,
-        scenario_type="can_observation",
-        is_published=True,
-    )
-    db.add(lab)
-    db.flush()
-    db.add(
-        LabFlag(
-            lab_id=lab.id,
-            label="Identifiant du signal vitesse",
-            value_hash=hashlib.sha256(b"CAN-OBS-180").hexdigest(),
-            points=100,
-        )
-    )
+    for (
+        slug,
+        title,
+        description,
+        objectives,
+        difficulty,
+        minutes,
+        scenario_type,
+        flag_label,
+        flag_value,
+        points,
+    ) in lab_specs:
+        lab = db.scalar(select(Lab).where(Lab.slug == slug))
+        if not lab:
+            lab = Lab(
+                slug=slug,
+                title=title,
+                description=description,
+                objectives=objectives,
+                difficulty=difficulty,
+                estimated_minutes=minutes,
+                scenario_type=scenario_type,
+                is_published=True,
+            )
+            db.add(lab)
+            db.flush()
+        if not db.scalar(select(LabFlag).where(LabFlag.lab_id == lab.id)):
+            db.add(
+                LabFlag(
+                    lab_id=lab.id,
+                    label=flag_label,
+                    value_hash=hashlib.sha256(flag_value.encode()).hexdigest(),
+                    points=points,
+                )
+            )
     db.commit()
 
 
