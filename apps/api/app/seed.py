@@ -419,6 +419,148 @@ def seed_learning_levels(db: Session) -> None:
     db.commit()
 
 
+def seed_level_content(db: Session) -> None:
+    content = {
+        "can-fd-et-arbitrage": (
+            "Le format CAN-FD",
+            "CAN-FD sépare la phase d’arbitrage et la phase de données, ce qui permet "
+            "d’augmenter la taille utile et le débit dans un environnement contrôlé.",
+            "Comparer sans casser",
+            "Une analyse fiable commence par comparer les formats et les contraintes "
+            "avant toute expérimentation sur un bus virtuel.",
+            "Quel est un intérêt de CAN-FD ?",
+            "Transporter davantage de données avec un débit de données potentiellement supérieur.",
+        ),
+        "iso-tp-transport": (
+            "Pourquoi ISO-TP ?",
+            "ISO-TP permet de transporter des messages plus longs qu’une trame CAN "
+            "unique grâce à une segmentation et un réassemblage.",
+            "Observer les séquences",
+            "L’observation des trames consécutives aide à comprendre les étapes sans "
+            "injecter de trafic dans un système réel.",
+            "Quel problème ISO-TP résout-il ?",
+            "Le transport de messages dépassant la taille d’une trame CAN.",
+        ),
+        "introduction-uds": (
+            "Services de diagnostic",
+            "UDS définit des services de diagnostic entre un outil et un calculateur "
+            "dans un scénario autorisé.",
+            "Diagnostic responsable",
+            "Les exercices de formation doivent utiliser des ECU virtuels et respecter "
+            "les limites du scénario fourni.",
+            "Où pratiquer UDS dans AutoSec Academy ?",
+            "Dans un scénario de diagnostic virtuel et isolé.",
+        ),
+        "modelisation-menaces": (
+            "Identifier les actifs",
+            "Une analyse de menace commence par les fonctions, données et composants "
+            "dont la compromission aurait un impact.",
+            "Décrire les scénarios",
+            "Un scénario utile relie une surface d’exposition, une capacité et un "
+            "impact sans confondre hypothèse et preuve.",
+            "Quelle est la première étape d’une analyse de menace ?",
+            "Identifier les actifs et fonctions à protéger.",
+        ),
+        "tara-et-cybersecurite": (
+            "La logique TARA",
+            "TARA structure l’évaluation des scénarios de menace, des dommages et de "
+            "la faisabilité afin de prioriser les objectifs de sécurité.",
+            "Prioriser les risques",
+            "La priorité permet de concentrer les contrôles et les tests sur les "
+            "scénarios les plus importants.",
+            "Que permet TARA ?",
+            "Prioriser les risques et définir des objectifs de sécurité.",
+        ),
+        "securite-passerelles": (
+            "Rôle d’une passerelle",
+            "Une passerelle relie des réseaux et peut appliquer des règles de filtrage, "
+            "de routage et de surveillance.",
+            "Réduire le déplacement latéral",
+            "La segmentation et la validation des messages limitent la propagation "
+            "d’un composant compromis.",
+            "Quel contrôle réduit le déplacement latéral ?",
+            "La segmentation avec des règles de filtrage entre réseaux.",
+        ),
+        "iso-sae-21434": (
+            "Cycle de vie cyber",
+            "ISO/SAE 21434 organise les activités de cybersécurité automobile pendant "
+            "le développement et l’exploitation du véhicule.",
+            "Preuves et traçabilité",
+            "Les décisions, analyses et validations doivent rester traçables pour "
+            "faciliter la gouvernance et les audits.",
+            "Que structure ISO/SAE 21434 ?",
+            "Les activités de cybersécurité sur le cycle de vie automobile.",
+        ),
+        "iso-26262-et-cyber": (
+            "Sûreté et cybersécurité",
+            "La sûreté de fonctionnement et la cybersécurité ont des objectifs "
+            "différents mais doivent être coordonnées pour protéger les fonctions.",
+            "Analyser les interactions",
+            "Une modification de sécurité peut influencer un mécanisme de sûreté ; "
+            "les équipes doivent donc partager leurs hypothèses.",
+            "Pourquoi coordonner sûreté et cybersécurité ?",
+            "Parce qu’elles peuvent influencer les mêmes fonctions critiques.",
+        ),
+        "validation-sil-hil": (
+            "SIL et HIL",
+            "SIL utilise des modèles et simulations, tandis que HIL connecte des "
+            "modèles à du matériel de test dans un environnement maîtrisé.",
+            "Construire une preuve",
+            "Une stratégie de validation définit les scénarios, les critères de "
+            "réussite et les traces attendues.",
+            "Que signifie HIL ?",
+            "Hardware-in-the-loop, une validation avec du matériel de test.",
+        ),
+    }
+
+    for module_slug, values in content.items():
+        module = db.scalar(select(Module).where(Module.slug == module_slug))
+        if not module:
+            continue
+        lesson_titles = [(values[0], values[1]), (values[2], values[3])]
+        if not module.lessons:
+            db.add_all(
+                [
+                    ModuleLesson(
+                        module_id=module.id,
+                        title=title,
+                        content=lesson,
+                        order_index=index,
+                    )
+                    for index, (title, lesson) in enumerate(lesson_titles, start=1)
+                ]
+            )
+        if not module.quiz:
+            quiz = ModuleQuiz(module_id=module.id, passing_score=70)
+            db.add(quiz)
+            db.flush()
+            question = QuizQuestion(
+                quiz_id=quiz.id,
+                text=values[4],
+                explanation=values[5],
+                order_index=1,
+            )
+            db.add(question)
+            db.flush()
+            db.add_all(
+                [
+                    QuizOption(
+                        question_id=question.id,
+                        text=values[5],
+                        is_correct=True,
+                        order_index=1,
+                    ),
+                    QuizOption(
+                        question_id=question.id,
+                        text="Une action sans rapport avec le sujet.",
+                        is_correct=False,
+                        order_index=2,
+                    ),
+                ]
+            )
+    db.commit()
+
+
 def seed_labs(db: Session) -> None:
     if db.scalar(select(Lab).limit(1)):
         return
