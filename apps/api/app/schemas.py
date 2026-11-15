@@ -1,0 +1,61 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models import ProgressStatus, UserRole
+
+
+class UserCreate(BaseModel):
+    email: str
+    display_name: str = Field(min_length=2, max_length=120)
+    language: str = Field(default="fr", pattern="^(fr|en)$")
+
+
+class UserResponse(UserCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    role: UserRole
+    created_at: datetime
+
+
+class ModuleSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    slug: str
+    title: str
+    description: str
+    level: str
+    estimated_minutes: int
+
+
+class LearningPathResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    slug: str
+    title: str
+    description: str
+    level: str
+    order_index: int
+    modules: list[ModuleSummary]
+
+
+class ModuleResponse(ModuleSummary):
+    pass
+
+
+class ProgressUpdate(BaseModel):
+    status: ProgressStatus
+    progress_percent: int = Field(ge=0, le=100)
+
+
+class ProgressResponse(ProgressUpdate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    module_id: int
+    completed_at: datetime | None
+    updated_at: datetime
