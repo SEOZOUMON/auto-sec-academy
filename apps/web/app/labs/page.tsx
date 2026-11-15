@@ -14,6 +14,12 @@ type Lab = {
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const scenarioLabels: Record<string, string> = {
+  can_observation: "Observation CAN",
+  can_replay: "Replay contrôlé",
+  can_spoofing: "Spoofing simulé",
+  can_fuzzing: "Fuzzing encadré d’un ECU virtuel",
+};
 
 export default function LabsPage() {
   const [labs, setLabs] = useState<Lab[]>([]);
@@ -47,7 +53,7 @@ export default function LabsPage() {
               <span className="available">{lab.difficulty}</span>
               <span className="progress">{lab.estimated_minutes} min</span>
             </div>
-            <p className="labType">{lab.scenario_type.replace("can_", "CAN · ").replace("_", " ")}</p>
+            <p className="labType">{scenarioLabels[lab.scenario_type] ?? lab.scenario_type}</p>
             <h2>{lab.title}</h2>
             <p>{lab.description}</p>
             <div className="objectiveBox">

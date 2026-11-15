@@ -22,6 +22,14 @@ les lignes `AutoSec Academy est disponible...` ou `http://localhost:3000` dans
 le terminal : la première est un message d’information et la seconde doit
 être ouverte dans un navigateur.
 
+Après chaque `git pull`, arrêter le script avec `Ctrl+C`, puis le relancer :
+
+```bash
+./scripts/dev.sh
+```
+
+Les laboratoires sont accessibles depuis http://localhost:3000/labs.
+
 Le script crée automatiquement l’environnement Python, installe les
 dépendances et utilise SQLite pour le développement local. Pour arrêter les
 serveurs, appuyer sur `Ctrl+C`.

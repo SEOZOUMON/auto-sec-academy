@@ -21,6 +21,12 @@ type Frame = {
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const scenarioLabels: Record<string, string> = {
+  can_observation: "Observation CAN",
+  can_replay: "Replay contrôlé",
+  can_spoofing: "Spoofing simulé",
+  can_fuzzing: "Fuzzing encadré d’un ECU virtuel",
+};
 const scenarioFrames: Record<string, Frame[]> = {
   can_observation: [
     { timestamp: "00:00.120", id: "0x180", data: "00 32 00 00 00 00 00 00", signal: "Vitesse véhicule" },
@@ -56,14 +62,23 @@ export default function LabPage({ params }: { params: Promise<{ id: string }> })
   const [flag, setFlag] = useState("");
   const [result, setResult] = useState("");
   const [correct, setCorrect] = useState(false);
+  const [otherLabs, setOtherLabs] = useState<Lab[]>([]);
 
   useEffect(() => {
-    fetch(`${apiUrl}/api/v1/labs/${id}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Laboratoire introuvable.");
-        return response.json() as Promise<Lab>;
+    Promise.all([
+      fetch(`${apiUrl}/api/v1/labs/${id}`),
+      fetch(`${apiUrl}/api/v1/labs`),
+    ])
+      .then(async ([labResponse, labsResponse]) => {
+        if (!labResponse.ok) throw new Error("Laboratoire introuvable.");
+        const currentLab = (await labResponse.json()) as Lab;
+        const labs = labsResponse.ok ? ((await labsResponse.json()) as Lab[]) : [];
+        return { currentLab, labs };
       })
-      .then(setLab)
+      .then(({ currentLab, labs }) => {
+        setLab(currentLab);
+        setOtherLabs(labs.filter((item) => item.id !== currentLab.id));
+      })
       .catch((error: Error) => setResult(error.message));
   }, [id]);
 
@@ -101,7 +116,9 @@ export default function LabPage({ params }: { params: Promise<{ id: string }> })
     <main className="container">
       <Link className="backLink" href="/labs">← Retour aux laboratoires</Link>
       <header className="pageHeader">
-        <p className="eyebrow">LAB · {lab.difficulty.toUpperCase()}</p>
+        <p className="eyebrow">
+          LAB · {lab.difficulty.toUpperCase()} · {scenarioLabels[lab.scenario_type]}
+        </p>
         <h1>{lab.title}</h1>
         <p className="heroText">{lab.description}</p>
       </header>
@@ -154,6 +171,19 @@ export default function LabPage({ params }: { params: Promise<{ id: string }> })
           <button className="primaryButton" onClick={submitFlag}>Valider le flag</button>
         </div>
         {result && <p className={correct ? "feedback success" : "feedback error"}>{result}</p>}
+      </section>
+
+      <section className="otherLabs">
+        <p className="eyebrow">CONTINUER L’ENTRAÎNEMENT</p>
+        <h2>Autres scénarios disponibles</h2>
+        <div className="otherLabsList">
+          {otherLabs.map((otherLab) => (
+            <Link className="otherLabLink" href={`/labs/${otherLab.id}`} key={otherLab.id}>
+              <span>{scenarioLabels[otherLab.scenario_type] ?? otherLab.title}</span>
+              <small>{otherLab.difficulty} · {otherLab.estimated_minutes} min</small>
+            </Link>
+          ))}
+        </div>
       </section>
     </main>
   );
