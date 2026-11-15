@@ -24,6 +24,7 @@ export default function Navbar() {
         <div className="navLinks">
           <Link href="/">Parcours</Link>
           <Link href="/commands">Commandes</Link>
+          <Link href="/labs">Labs</Link>
           <Link href="/#about">À propos</Link>
           {name ? (
             <>

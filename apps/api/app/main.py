@@ -30,9 +30,10 @@ Base.metadata.create_all(bind=engine)
 apply_local_compatibility_migrations()
 with SessionLocal() as db:
     seed_initial_content(db)
-    from app.seed import seed_commands
+    from app.seed import seed_commands, seed_labs
 
     seed_commands(db)
+    seed_labs(db)
 
 app.include_router(router)
 

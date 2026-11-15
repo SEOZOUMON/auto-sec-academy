@@ -1,0 +1,137 @@
+"use client";
+
+import Link from "next/link";
+import { use, useEffect, useMemo, useState } from "react";
+
+type Lab = {
+  id: number;
+  title: string;
+  description: string;
+  objectives: string;
+  difficulty: string;
+  estimated_minutes: number;
+};
+
+type Frame = {
+  timestamp: string;
+  id: string;
+  data: string;
+  signal: string;
+};
+
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const frames: Frame[] = [
+  { timestamp: "00:00.120", id: "0x180", data: "00 32 00 00 00 00 00 00", signal: "Vitesse véhicule" },
+  { timestamp: "00:00.180", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "État porte" },
+  { timestamp: "00:00.240", id: "0x310", data: "2F 80 10 00 00 00 00 00", signal: "Température" },
+  { timestamp: "00:00.300", id: "0x180", data: "00 34 00 00 00 00 00 00", signal: "Vitesse véhicule" },
+  { timestamp: "00:00.360", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "État porte" },
+];
+
+export default function LabPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const [lab, setLab] = useState<Lab | null>(null);
+  const [flag, setFlag] = useState("");
+  const [result, setResult] = useState("");
+  const [correct, setCorrect] = useState(false);
+
+  useEffect(() => {
+    fetch(`${apiUrl}/api/v1/labs/${id}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Laboratoire introuvable.");
+        return response.json() as Promise<Lab>;
+      })
+      .then(setLab)
+      .catch((error: Error) => setResult(error.message));
+  }, [id]);
+
+  const uniqueIds = useMemo(
+    () => [...new Set(frames.map((frame) => frame.id))],
+    [],
+  );
+
+  async function submitFlag() {
+    const response = await fetch(`${apiUrl}/api/v1/labs/${id}/flags`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ flag }),
+    });
+    const data = (await response.json()) as {
+      correct: boolean;
+      points: number;
+      message: string;
+    };
+    setCorrect(data.correct);
+    setResult(`${data.message}${data.correct ? ` +${data.points} points` : ""}`);
+  }
+
+  if (!lab) {
+    return (
+      <main className="container">
+        <p className="feedback">{result || "Chargement du laboratoire..."}</p>
+        <Link className="secondaryButton" href="/labs">Retour aux labs</Link>
+      </main>
+    );
+  }
+
+  return (
+    <main className="container">
+      <Link className="backLink" href="/labs">← Retour aux laboratoires</Link>
+      <header className="pageHeader">
+        <p className="eyebrow">LAB · {lab.difficulty.toUpperCase()}</p>
+        <h1>{lab.title}</h1>
+        <p className="heroText">{lab.description}</p>
+      </header>
+
+      <section className="labWorkspace">
+        <div className="labInstructions">
+          <p className="level">MISSION</p>
+          <h2>Identifier le signal de vitesse</h2>
+          <p>{lab.objectives}</p>
+          <p>
+            Observe les identifiants qui se répètent dans le bus virtuel.
+            Sélectionne ensuite l’identifiant associé à la vitesse et compose le flag demandé.
+          </p>
+          <div className="idChips">
+            {uniqueIds.map((frameId) => <span className="idChip" key={frameId}>{frameId}</span>)}
+          </div>
+          <p className="safetyNotice">
+            Simulation locale : aucune trame n’est envoyée vers un véhicule ou un réseau réel.
+          </p>
+        </div>
+        <div className="busPanel">
+          <div className="busHeader">
+            <span>BUS CAN VIRTUEL</span>
+            <span className="liveDot">● EN DIRECT</span>
+          </div>
+          <div className="frameTable">
+            <div className="frameRow frameHeader">
+              <span>Temps</span><span>ID</span><span>Données</span><span>Signal</span>
+            </div>
+            {frames.map((frame, index) => (
+              <div className="frameRow" key={`${frame.timestamp}-${index}`}>
+                <span>{frame.timestamp}</span><strong>{frame.id}</strong><code>{frame.data}</code><span>{frame.signal}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="flagPanel">
+        <p className="level">VALIDATION</p>
+        <h2>Soumettre le flag</h2>
+        <p>Format attendu : <code>CAN-OBS-XXX</code>, où XXX est l’identifiant du signal observé.</p>
+        <div className="flagForm">
+          <input
+            aria-label="Flag du laboratoire"
+            placeholder="CAN-OBS-XXX"
+            value={flag}
+            onChange={(event) => setFlag(event.target.value)}
+          />
+          <button className="primaryButton" onClick={submitFlag}>Valider le flag</button>
+        </div>
+        {result && <p className={correct ? "feedback success" : "feedback error"}>{result}</p>}
+      </section>
+    </main>
+  );
+}

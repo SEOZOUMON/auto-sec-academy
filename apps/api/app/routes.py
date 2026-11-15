@@ -4,9 +4,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.auth import create_access_token, hash_password, verify_password
+import hashlib
 from app.models import (
     LearningPath,
     Command,
+    Lab,
     Module,
     ModuleQuiz,
     PathModule,
@@ -22,6 +24,9 @@ from app.schemas import (
     AuthResponse,
     ModuleDetailResponse,
     CommandResponse,
+    LabFlagResult,
+    LabFlagSubmission,
+    LabResponse,
     QuizResponse,
     QuizResult,
     QuizSubmission,
@@ -116,6 +121,55 @@ def list_commands(
             Command.name.ilike(pattern) | Command.description.ilike(pattern)
         )
     return db.scalars(statement).all()
+
+
+@router.get("/labs", response_model=list[LabResponse])
+def list_labs(db: Session = Depends(get_db)) -> list[Lab]:
+    return db.scalars(
+        select(Lab)
+        .where(Lab.is_published.is_(True))
+        .order_by(Lab.id)
+    ).all()
+
+
+@router.get("/labs/{lab_id}", response_model=LabResponse)
+def get_lab(lab_id: int, db: Session = Depends(get_db)) -> Lab:
+    lab = db.get(Lab, lab_id)
+    if not lab or not lab.is_published:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Laboratoire introuvable")
+    return lab
+
+
+@router.post("/labs/{lab_id}/flags", response_model=LabFlagResult)
+def submit_lab_flag(
+    lab_id: int,
+    payload: LabFlagSubmission,
+    db: Session = Depends(get_db),
+) -> LabFlagResult:
+    lab = db.scalar(
+        select(Lab)
+        .options(joinedload(Lab.flags))
+        .where(Lab.id == lab_id, Lab.is_published.is_(True))
+    )
+    if not lab:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Laboratoire introuvable")
+
+    submitted_hash = hashlib.sha256(payload.flag.strip().encode("utf-8")).hexdigest()
+    matching_flag = next(
+        (flag for flag in lab.flags if flag.value_hash == submitted_hash),
+        None,
+    )
+    if not matching_flag:
+        return {
+            "correct": False,
+            "points": 0,
+            "message": "Flag incorrect. Observe les trames et vérifie ton hypothèse.",
+        }
+    return {
+        "correct": True,
+        "points": matching_flag.points,
+        "message": "Flag validé. Tu as identifié le signal attendu.",
+    }
 
 
 @router.get("/modules/{module_id}", response_model=ModuleDetailResponse)

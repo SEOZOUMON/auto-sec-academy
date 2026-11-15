@@ -123,6 +123,29 @@ class CommandResponse(BaseModel):
     official_url: str
 
 
+class LabResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    slug: str
+    title: str
+    description: str
+    objectives: str
+    difficulty: str
+    estimated_minutes: int
+    scenario_type: str
+
+
+class LabFlagSubmission(BaseModel):
+    flag: str = Field(min_length=1, max_length=120)
+
+
+class LabFlagResult(BaseModel):
+    correct: bool
+    points: int
+    message: str
+
+
 class ProgressUpdate(BaseModel):
     status: ProgressStatus
     progress_percent: int = Field(ge=0, le=100)
