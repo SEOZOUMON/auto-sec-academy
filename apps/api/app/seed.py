@@ -9,6 +9,7 @@ from app.models import (
     ModulePrerequisite,
     ModuleQuiz,
     Command,
+    Badge,
     Lab,
     LabFlag,
     PathModule,
@@ -441,5 +442,36 @@ def seed_labs(db: Session) -> None:
             value_hash=hashlib.sha256(b"CAN-OBS-180").hexdigest(),
             points=100,
         )
+    )
+    db.commit()
+
+
+def seed_badges(db: Session) -> None:
+    if db.scalar(select(Badge).limit(1)):
+        return
+    db.add_all(
+        [
+            Badge(
+                slug="premier-pas",
+                name="Premier pas",
+                description="Valider ton premier module de formation.",
+                icon="🚀",
+                required_modules=1,
+            ),
+            Badge(
+                slug="fondamentaux-solides",
+                name="Fondamentaux solides",
+                description="Valider les trois modules du niveau débutant.",
+                icon="🛡️",
+                required_modules=3,
+            ),
+            Badge(
+                slug="parcours-complet",
+                name="Parcours complet",
+                description="Terminer l’ensemble de la roadmap AutoSec Academy.",
+                icon="🏆",
+                required_modules=12,
+            ),
+        ]
     )
     db.commit()

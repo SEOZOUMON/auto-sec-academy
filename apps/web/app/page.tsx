@@ -28,11 +28,20 @@ type Progress = {
   progress_percent: number;
 };
 
+type Badge = {
+  id: number;
+  name: string;
+  description: string;
+  icon: string;
+  required_modules: number;
+};
+
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export default function Home() {
   const [paths, setPaths] = useState<LearningPath[]>([]);
   const [progress, setProgress] = useState<Record<number, Progress>>({});
+  const [badges, setBadges] = useState<Badge[]>([]);
   const [userId, setUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingModule, setSavingModule] = useState<number | null>(null);
@@ -57,6 +66,13 @@ export default function Home() {
             ),
           );
         })
+        .catch((requestError: Error) => setError(requestError.message));
+      fetch(`${apiUrl}/api/v1/users/${currentUserId}/badges`)
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Impossible de charger tes badges.");
+          return response.json() as Promise<Badge[]>;
+        })
+        .then(setBadges)
         .catch((requestError: Error) => setError(requestError.message));
     }
 
@@ -127,6 +143,15 @@ export default function Home() {
         ...current,
         [moduleId]: savedProgress,
       }));
+      const storedUserId = window.localStorage.getItem("auto-sec-user-id");
+      if (storedUserId) {
+        const badgesResponse = await fetch(
+          `${apiUrl}/api/v1/users/${storedUserId}/badges`,
+        );
+        if (badgesResponse.ok) {
+          setBadges((await badgesResponse.json()) as Badge[]);
+        }
+      }
     } catch (requestError) {
       setError((requestError as Error).message);
     } finally {
@@ -165,6 +190,29 @@ export default function Home() {
           <div className="statCard">
             <strong>{paths.length}</strong>
             <span>niveaux</span>
+          </div>
+          <div className="achievementPanel">
+            <div>
+              <p className="eyebrow">RÉCOMPENSES</p>
+              <h3>Badges débloqués</h3>
+            </div>
+            {badges.length === 0 ? (
+              <p className="emptyBadges">
+                Valide ton premier module pour obtenir ton premier badge.
+              </p>
+            ) : (
+              <div className="badgeList">
+                {badges.map((badge) => (
+                  <div className="badgeItem" key={badge.id}>
+                    <span className="badgeIcon">{badge.icon}</span>
+                    <div>
+                      <strong>{badge.name}</strong>
+                      <span>{badge.description}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="statCard">
             <strong>{modules.length}</strong>

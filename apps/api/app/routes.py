@@ -7,6 +7,7 @@ from app.auth import create_access_token, hash_password, verify_password
 import hashlib
 from app.models import (
     LearningPath,
+    Badge,
     Command,
     Lab,
     Module,
@@ -16,6 +17,7 @@ from app.models import (
     ProgressStatus,
     QuizQuestion,
     User,
+    UserBadge,
     UserProgress,
 )
 from app.schemas import (
@@ -25,6 +27,7 @@ from app.schemas import (
     AuthResponse,
     ModuleDetailResponse,
     CommandResponse,
+    BadgeResponse,
     LabFlagResult,
     LabFlagSubmission,
     LabResponse,
@@ -58,6 +61,30 @@ def has_completed_prerequisites(module_id: int, user_id: int, db: Session) -> bo
         ).all()
     )
     return set(prerequisite_ids).issubset(completed_ids)
+
+
+def award_available_badges(user_id: int, db: Session) -> None:
+    db.flush()
+    total_completed = len(
+        db.scalars(
+            select(UserProgress.module_id).where(
+                UserProgress.user_id == user_id,
+                UserProgress.status == ProgressStatus.COMPLETED,
+            )
+        ).all()
+    )
+    badges = db.scalars(
+        select(Badge).where(Badge.required_modules <= total_completed)
+    ).all()
+    for badge in badges:
+        already_awarded = db.scalar(
+            select(UserBadge).where(
+                UserBadge.user_id == user_id,
+                UserBadge.badge_id == badge.id,
+            )
+        )
+        if not already_awarded:
+            db.add(UserBadge(user_id=user_id, badge_id=badge.id))
 
 
 @router.post("/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
@@ -279,6 +306,7 @@ def submit_quiz(
             db.add(progress)
         progress.status = ProgressStatus.COMPLETED
         progress.progress_percent = 100
+        award_available_badges(user_id, db)
     db.commit()
     return {"score": score, "passed": passed, "results": results}
 
@@ -315,6 +343,8 @@ def update_progress(
 
     progress.status = payload.status
     progress.progress_percent = payload.progress_percent
+    if payload.status == ProgressStatus.COMPLETED:
+        award_available_badges(user_id, db)
     db.commit()
     db.refresh(progress)
     return progress
@@ -329,3 +359,27 @@ def list_progress(user_id: int, db: Session = Depends(get_db)) -> list[UserProgr
         .where(UserProgress.user_id == user_id)
         .order_by(UserProgress.updated_at.desc())
     ).all()
+
+
+@router.get("/users/{user_id}/badges", response_model=list[BadgeResponse])
+def list_badges(user_id: int, db: Session = Depends(get_db)) -> list[dict]:
+    if not db.get(User, user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable")
+    awarded = db.scalars(
+        select(UserBadge)
+        .options(joinedload(UserBadge.badge))
+        .where(UserBadge.user_id == user_id)
+        .order_by(UserBadge.awarded_at)
+    ).all()
+    return [
+        {
+            "id": item.badge.id,
+            "slug": item.badge.slug,
+            "name": item.badge.name,
+            "description": item.badge.description,
+            "icon": item.badge.icon,
+            "required_modules": item.badge.required_modules,
+            "awarded_at": item.awarded_at,
+        }
+        for item in awarded
+    ]
