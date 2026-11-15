@@ -5,17 +5,33 @@ systèmes embarqués.
 
 ## Démarrage local
 
-Pré-requis : Docker et Docker Compose.
+Pré-requis : Python 3.12+, Node.js 22+ et npm.
+
+Le démarrage le plus simple, sans Docker, est :
 
 ```bash
-docker compose up --build
+git clone https://github.com/SEOZOUMON/auto-sec-academy.git
+cd auto-sec-academy
+./scripts/dev.sh
 ```
 
-Services :
+Puis ouvrir http://localhost:3000.
+
+Le script crée automatiquement l’environnement Python, installe les
+dépendances et utilise SQLite pour le développement local. Pour arrêter les
+serveurs, appuyer sur `Ctrl+C`.
+
+Services disponibles :
 
 - Frontend : http://localhost:3000
 - API : http://localhost:8000/docs
 - PostgreSQL : localhost:5432
+
+Docker Compose reste disponible pour utiliser PostgreSQL :
+
+```bash
+docker compose up --build
+```
 
 Le projet est organisé en monolithe modulaire pour accélérer le MVP. Les
 simulateurs seront ajoutés dans `apps/api/app/simulators` et resteront isolés
