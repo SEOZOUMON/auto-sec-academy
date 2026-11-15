@@ -75,6 +75,23 @@ class Module(Base):
         back_populates="module",
         cascade="all, delete-orphan",
     )
+    lessons: Mapped[list["ModuleLesson"]] = relationship(
+        back_populates="module",
+        cascade="all, delete-orphan",
+        order_by="ModuleLesson.order_index",
+    )
+
+
+class ModuleLesson(Base):
+    __tablename__ = "module_lessons"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    module_id: Mapped[int] = mapped_column(ForeignKey("modules.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    order_index: Mapped[int] = mapped_column(Integer, default=0)
+
+    module: Mapped[Module] = relationship(back_populates="lessons")
 
 
 class PathModule(Base):

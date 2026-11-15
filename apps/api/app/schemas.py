@@ -46,6 +46,19 @@ class ModuleResponse(ModuleSummary):
     pass
 
 
+class LessonResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    content: str
+    order_index: int
+
+
+class ModuleDetailResponse(ModuleSummary):
+    lessons: list[LessonResponse]
+
+
 class ProgressUpdate(BaseModel):
     status: ProgressStatus
     progress_percent: int = Field(ge=0, le=100)
