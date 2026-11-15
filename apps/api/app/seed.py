@@ -1,7 +1,15 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import LearningPath, Module, ModuleLesson, PathModule
+from app.models import (
+    LearningPath,
+    Module,
+    ModuleLesson,
+    ModuleQuiz,
+    PathModule,
+    QuizOption,
+    QuizQuestion,
+)
 
 
 def seed_initial_content(db: Session) -> None:
@@ -115,6 +123,82 @@ def seed_initial_content(db: Session) -> None:
                     )
                     for index, (title, content) in enumerate(
                         lesson_content[module.slug], start=1
+                    )
+                ]
+            )
+
+    quiz_content = {
+        "introduction-cybersecurite-automobile": [
+            (
+                "Quel est un objectif essentiel de la cybersécurité automobile ?",
+                "Protéger l’intégrité, la disponibilité et la sécurité des échanges.",
+                [
+                    ("Protéger l’intégrité, la disponibilité et la sécurité des échanges.", True),
+                    ("Augmenter uniquement la puissance du moteur.", False),
+                    ("Supprimer tous les calculateurs.", False),
+                ],
+            ),
+            (
+                "Pourquoi utiliser un laboratoire simulé ?",
+                "Il permet d’apprendre et d’expérimenter sans agir sur un véhicule réel.",
+                [
+                    ("Pour éviter toute validation.", False),
+                    ("Pour expérimenter dans un environnement contrôlé et isolé.", True),
+                    ("Pour contourner les règles de sécurité.", False),
+                ],
+            ),
+        ],
+        "architecture-vehicule-moderne": [
+            (
+                "Quel composant exécute généralement une fonction embarquée ?",
+                "Un ECU est un calculateur électronique dédié à une ou plusieurs fonctions.",
+                [
+                    ("Un ECU.", True),
+                    ("Un câble de recharge uniquement.", False),
+                    ("Une documentation papier.", False),
+                ],
+            ),
+        ],
+        "bases-reseaux-can": [
+            (
+                "Que contient notamment une trame CAN ?",
+                "Une trame CAN contient notamment un identifiant et des données.",
+                [
+                    ("Un identifiant et des données.", True),
+                    ("Uniquement une adresse IP.", False),
+                    ("Un fichier vidéo complet.", False),
+                ],
+            ),
+        ],
+    }
+
+    for module in modules:
+        if module.quiz or module.slug not in quiz_content:
+            continue
+        quiz = ModuleQuiz(module_id=module.id, passing_score=70)
+        db.add(quiz)
+        db.flush()
+        for question_index, (text, explanation, options) in enumerate(
+            quiz_content[module.slug], start=1
+        ):
+            question = QuizQuestion(
+                quiz_id=quiz.id,
+                text=text,
+                explanation=explanation,
+                order_index=question_index,
+            )
+            db.add(question)
+            db.flush()
+            db.add_all(
+                [
+                    QuizOption(
+                        question_id=question.id,
+                        text=option_text,
+                        is_correct=is_correct,
+                        order_index=option_index,
+                    )
+                    for option_index, (option_text, is_correct) in enumerate(
+                        options, start=1
                     )
                 ]
             )

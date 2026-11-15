@@ -80,6 +80,11 @@ class Module(Base):
         cascade="all, delete-orphan",
         order_by="ModuleLesson.order_index",
     )
+    quiz: Mapped["ModuleQuiz | None"] = relationship(
+        back_populates="module",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
 
 
 class ModuleLesson(Base):
@@ -92,6 +97,55 @@ class ModuleLesson(Base):
     order_index: Mapped[int] = mapped_column(Integer, default=0)
 
     module: Mapped[Module] = relationship(back_populates="lessons")
+
+
+class ModuleQuiz(Base):
+    __tablename__ = "module_quizzes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    module_id: Mapped[int] = mapped_column(
+        ForeignKey("modules.id", ondelete="CASCADE"),
+        unique=True,
+    )
+    passing_score: Mapped[int] = mapped_column(Integer, default=70)
+
+    module: Mapped[Module] = relationship(back_populates="quiz")
+    questions: Mapped[list["QuizQuestion"]] = relationship(
+        back_populates="quiz",
+        cascade="all, delete-orphan",
+        order_by="QuizQuestion.order_index",
+    )
+
+
+class QuizQuestion(Base):
+    __tablename__ = "quiz_questions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quiz_id: Mapped[int] = mapped_column(ForeignKey("module_quizzes.id", ondelete="CASCADE"))
+    text: Mapped[str] = mapped_column(Text)
+    explanation: Mapped[str] = mapped_column(Text)
+    order_index: Mapped[int] = mapped_column(Integer, default=0)
+
+    quiz: Mapped[ModuleQuiz] = relationship(back_populates="questions")
+    options: Mapped[list["QuizOption"]] = relationship(
+        back_populates="question",
+        cascade="all, delete-orphan",
+        order_by="QuizOption.order_index",
+    )
+
+
+class QuizOption(Base):
+    __tablename__ = "quiz_options"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    question_id: Mapped[int] = mapped_column(
+        ForeignKey("quiz_questions.id", ondelete="CASCADE")
+    )
+    text: Mapped[str] = mapped_column(String(500))
+    is_correct: Mapped[bool] = mapped_column(Boolean, default=False)
+    order_index: Mapped[int] = mapped_column(Integer, default=0)
+
+    question: Mapped[QuizQuestion] = relationship(back_populates="options")
 
 
 class PathModule(Base):

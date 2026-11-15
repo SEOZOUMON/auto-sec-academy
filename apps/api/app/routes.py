@@ -3,10 +3,22 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import LearningPath, Module, PathModule, User, UserProgress
+from app.models import (
+    LearningPath,
+    Module,
+    ModuleQuiz,
+    PathModule,
+    ProgressStatus,
+    QuizQuestion,
+    User,
+    UserProgress,
+)
 from app.schemas import (
     LearningPathResponse,
     ModuleDetailResponse,
+    QuizResponse,
+    QuizResult,
+    QuizSubmission,
     ProgressResponse,
     ProgressUpdate,
     UserCreate,
@@ -62,6 +74,79 @@ def get_module(module_id: int, db: Session = Depends(get_db)) -> Module:
     if not module or not module.is_published:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module introuvable")
     return module
+
+
+@router.get("/modules/{module_id}/quiz", response_model=QuizResponse)
+def get_quiz(module_id: int, db: Session = Depends(get_db)):
+    module = db.scalar(
+        select(Module)
+        .options(
+            joinedload(Module.quiz)
+            .joinedload(ModuleQuiz.questions)
+            .joinedload(QuizQuestion.options)
+        )
+        .where(Module.id == module_id, Module.is_published.is_(True))
+    )
+    if not module or not module.quiz:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz introuvable")
+    return module.quiz
+
+
+@router.post(
+    "/users/{user_id}/modules/{module_id}/quiz/submit",
+    response_model=QuizResult,
+)
+def submit_quiz(
+    user_id: int,
+    module_id: int,
+    payload: QuizSubmission,
+    db: Session = Depends(get_db),
+) -> QuizResult:
+    if not db.get(User, user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable")
+    module = db.scalar(
+        select(Module)
+        .options(
+            joinedload(Module.quiz)
+            .joinedload(ModuleQuiz.questions)
+            .joinedload(QuizQuestion.options)
+        )
+        .where(Module.id == module_id, Module.is_published.is_(True))
+    )
+    if not module or not module.quiz:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz introuvable")
+
+    results = []
+    correct_answers = 0
+    for question in module.quiz.questions:
+        selected_option_id = payload.answers.get(question.id)
+        correct_option = next((option for option in question.options if option.is_correct), None)
+        is_correct = bool(correct_option and selected_option_id == correct_option.id)
+        correct_answers += int(is_correct)
+        results.append(
+            {
+                "question_id": question.id,
+                "correct": is_correct,
+                "explanation": question.explanation,
+            }
+        )
+
+    score = round((correct_answers / len(module.quiz.questions)) * 100)
+    passed = score >= module.quiz.passing_score
+    if passed:
+        progress = db.scalar(
+            select(UserProgress).where(
+                UserProgress.user_id == user_id,
+                UserProgress.module_id == module_id,
+            )
+        )
+        if progress is None:
+            progress = UserProgress(user_id=user_id, module_id=module_id)
+            db.add(progress)
+        progress.status = ProgressStatus.COMPLETED
+        progress.progress_percent = 100
+    db.commit()
+    return {"score": score, "passed": passed, "results": results}
 
 
 @router.put(
