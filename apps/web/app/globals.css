@@ -232,6 +232,52 @@ input {
   font-size: 1.05rem;
 }
 
+.achievementPanel {
+  background: linear-gradient(120deg, #10243a, var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 32px;
+  padding: 20px;
+}
+
+.achievementPanel h3 {
+  font-size: 1.25rem;
+}
+
+.badgeList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.badgeItem {
+  align-items: center;
+  background: #09182a;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  display: flex;
+  gap: 10px;
+  max-width: 310px;
+  padding: 10px 12px;
+}
+
+.badgeIcon {
+  font-size: 1.6rem;
+}
+
+.badgeItem div {
+  display: grid;
+  gap: 3px;
+}
+
+.badgeItem span:last-child,
+.emptyBadges {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
 .sectionHeading {
   align-items: flex-end;
   display: flex;

@@ -146,6 +146,18 @@ class LabFlagResult(BaseModel):
     message: str
 
 
+class BadgeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    slug: str
+    name: str
+    description: str
+    icon: str
+    required_modules: int
+    awarded_at: datetime
+
+
 class ProgressUpdate(BaseModel):
     status: ProgressStatus
     progress_percent: int = Field(ge=0, le=100)

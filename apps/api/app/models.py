@@ -37,6 +37,10 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    badges: Mapped[list["UserBadge"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
 
 class LearningPath(Base):
@@ -203,6 +207,35 @@ class ModulePrerequisite(Base):
     prerequisite_id: Mapped[int] = mapped_column(
         ForeignKey("modules.id", ondelete="CASCADE")
     )
+
+
+class Badge(Base):
+    __tablename__ = "badges"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text)
+    icon: Mapped[str] = mapped_column(String(20))
+    required_modules: Mapped[int] = mapped_column(Integer, default=0)
+
+    user_badges: Mapped[list["UserBadge"]] = relationship(
+        back_populates="badge",
+        cascade="all, delete-orphan",
+    )
+
+
+class UserBadge(Base):
+    __tablename__ = "user_badges"
+    __table_args__ = (UniqueConstraint("user_id", "badge_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    badge_id: Mapped[int] = mapped_column(ForeignKey("badges.id", ondelete="CASCADE"))
+    awarded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped[User] = relationship(back_populates="badges")
+    badge: Mapped[Badge] = relationship(back_populates="user_badges")
 
 
 class PathModule(Base):
