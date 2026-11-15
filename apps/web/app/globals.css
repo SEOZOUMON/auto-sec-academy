@@ -498,6 +498,30 @@ input {
   text-decoration: none;
 }
 
+.commandDetails {
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.commandDetails summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.84rem;
+}
+
+.commandDetails p {
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.commandDetails a {
+  color: var(--accent);
+  font-size: 0.84rem;
+  text-decoration: none;
+}
+
 .labGrid {
   display: grid;
   gap: 16px;

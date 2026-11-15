@@ -213,62 +213,36 @@ def seed_initial_content(db: Session) -> None:
 
 
 def seed_commands(db: Session) -> None:
-    if db.scalar(select(Command).limit(1)):
-        return
-
-    commands = [
-        Command(
-            name="candump",
-            category="Observation",
-            syntax="candump <interface>",
-            description="Observe les trames d’un bus CAN dans un environnement autorisé.",
-            usage_example="candump vcan0",
-            risk_level="observation",
-            official_url="https://manpages.debian.org/testing/can-utils/candump.1.en.html",
-            is_published=True,
-        ),
-        Command(
-            name="cansend",
-            category="Simulation",
-            syntax="cansend <interface> <can_id>#<data>",
-            description="Injecte une trame dans un bus de test virtuel. À utiliser uniquement dans le laboratoire isolé.",
-            usage_example="cansend vcan0 123#DEADBEEF",
-            risk_level="simulation",
-            official_url="https://manpages.debian.org/testing/can-utils/cansend.1.en.html",
-            is_published=True,
-        ),
-        Command(
-            name="cangen",
-            category="Simulation",
-            syntax="cangen <interface>",
-            description="Génère des trames de test sur une interface CAN virtuelle.",
-            usage_example="cangen vcan0",
-            risk_level="simulation",
-            official_url="https://manpages.debian.org/testing/can-utils/cangen.1.en.html",
-            is_published=True,
-        ),
-        Command(
-            name="isotpsniffer",
-            category="Diagnostic",
-            syntax="isotpsniffer -s <source> -d <destination> <interface>",
-            description="Observe des échanges ISO-TP dans un scénario de diagnostic autorisé.",
-            usage_example="isotpsniffer -s 7e0 -d 7e8 vcan0",
-            risk_level="diagnostic",
-            official_url="https://github.com/linux-can/can-utils",
-            is_published=True,
-        ),
-        Command(
-            name="ip link",
-            category="Configuration",
-            syntax="ip link set <interface> up",
-            description="Configure l’état d’une interface réseau de test.",
-            usage_example="ip link set vcan0 up",
-            risk_level="configuration",
-            official_url="https://man7.org/linux/man-pages/man8/ip-link.8.html",
-            is_published=True,
-        ),
+    command_specs = [
+        ("candump", "Observation", "candump <interface>", "Observer les trames CAN dans un environnement autorisé.", "candump vcan0", "observation", "https://manpages.debian.org/testing/can-utils/candump.1.en.html"),
+        ("cansniffer", "Observation", "cansniffer <interface>", "Visualiser les octets qui changent entre les trames d’un bus de test.", "cansniffer vcan0", "observation", "https://github.com/linux-can/can-utils"),
+        ("canbusload", "Observation", "canbusload <interface> -b <bitrate>", "Mesurer la charge d’une interface CAN virtuelle.", "canbusload vcan0@500000", "observation", "https://github.com/linux-can/can-utils"),
+        ("cansend", "Simulation", "cansend <interface> <can_id>#<data>", "Injecter une trame uniquement dans un bus CAN virtuel de laboratoire.", "cansend vcan0 123#DEADBEEF", "simulation", "https://manpages.debian.org/testing/can-utils/cansend.1.en.html"),
+        ("cangen", "Simulation", "cangen <interface>", "Générer des trames de test contrôlées sur une interface virtuelle.", "cangen vcan0", "simulation", "https://manpages.debian.org/testing/can-utils/cangen.1.en.html"),
+        ("canplayer", "Replay contrôlé", "canplayer -I <fichier.log>", "Rejouer un journal de trames dans un scénario de formation isolé.", "canplayer -I session.log", "simulation", "https://manpages.debian.org/testing/can-utils/canplayer.1.en.html"),
+        ("cansend -L", "Simulation", "cansend -L <interface>", "Afficher l’aide et les options de transmission disponibles.", "cansend -L vcan0", "simulation", "https://github.com/linux-can/can-utils"),
+        ("isotpsniffer", "Diagnostic", "isotpsniffer -s <source> -d <destination> <interface>", "Observer des échanges ISO-TP dans un scénario autorisé.", "isotpsniffer -s 7e0 -d 7e8 vcan0", "diagnostic", "https://github.com/linux-can/can-utils"),
+        ("isotpsend", "Diagnostic", "isotpsend -s <source> -d <destination> <interface>", "Transmettre un message ISO-TP dans un banc virtuel prévu pour l’exercice.", "isotpsend -s 7e0 -d 7e8 vcan0", "diagnostic", "https://github.com/linux-can/can-utils"),
+        ("isotprecv", "Diagnostic", "isotprecv -s <source> -d <destination> <interface>", "Recevoir un message ISO-TP dans une simulation de diagnostic.", "isotprecv -s 7e8 -d 7e0 vcan0", "diagnostic", "https://github.com/linux-can/can-utils"),
+        ("isotpdump", "Diagnostic", "isotpdump -s <source> -d <destination> <interface>", "Décoder les échanges ISO-TP observés dans un environnement de test.", "isotpdump -s 7e0 -d 7e8 vcan0", "diagnostic", "https://github.com/linux-can/can-utils"),
+        ("ip link", "Configuration", "ip link set <interface> up", "Activer une interface réseau virtuelle de laboratoire.", "ip link set vcan0 up", "configuration", "https://man7.org/linux/man-pages/man8/ip-link.8.html"),
+        ("modprobe vcan", "Configuration", "modprobe vcan", "Charger le module Linux d’interface CAN virtuelle.", "sudo modprobe vcan", "configuration", "https://docs.kernel.org/networking/can.html"),
+        ("python-can", "Développement", "python -m pip install python-can", "Utiliser une API Python pour lire et écrire sur un bus de test.", "python -m pip install python-can", "développement", "https://python-can.readthedocs.io/"),
+        ("Scapy CAN", "Développement", "from scapy.layers.can import CAN", "Construire des exercices d’analyse de paquets CAN avec Scapy.", "from scapy.layers.can import CAN", "développement", "https://scapy.readthedocs.io/en/latest/layers/can.html"),
+        ("udsoncan", "Diagnostic", "python -m pip install udsoncan", "Explorer les services UDS dans un ECU virtuel de formation.", "python -m pip install udsoncan", "diagnostic", "https://udsoncan.readthedocs.io/"),
     ]
-    db.add_all(commands)
+    for name, category, syntax, description, usage_example, risk_level, official_url in command_specs:
+        command = db.scalar(select(Command).where(Command.name == name))
+        if not command:
+            command = Command(name=name)
+            db.add(command)
+        command.category = category
+        command.syntax = syntax
+        command.description = description
+        command.usage_example = usage_example
+        command.risk_level = risk_level
+        command.official_url = official_url
+        command.is_published = True
     db.commit()
 
 
