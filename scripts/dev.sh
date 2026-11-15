@@ -40,10 +40,10 @@ if [ ! -x "$PYTHON_BIN" ]; then
     UVICORN_BIN="$VENV_DIR/bin/uvicorn"
   fi
   "$PIP_BIN" install -r "$API_DIR/requirements.txt"
-elif [ ! -x "$PIP_BIN" ] || [ ! -x "$UVICORN_BIN" ]; then
-  echo "Installation des dépendances Python..."
-  "$PIP_BIN" install -r "$API_DIR/requirements.txt"
 fi
+
+echo "Vérification des dépendances Python..."
+"$PIP_BIN" install -r "$API_DIR/requirements.txt"
 
 if [ ! -d "$WEB_DIR/node_modules" ]; then
   echo "Installation des dépendances frontend..."

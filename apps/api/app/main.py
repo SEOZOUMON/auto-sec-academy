@@ -2,7 +2,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.database import Base, engine, SessionLocal
+from app.database import (
+    Base,
+    SessionLocal,
+    apply_local_compatibility_migrations,
+    engine,
+)
 from app import models
 from app.routes import router
 from app.seed import seed_initial_content
@@ -22,6 +27,7 @@ app.add_middleware(
 )
 
 Base.metadata.create_all(bind=engine)
+apply_local_compatibility_migrations()
 with SessionLocal() as db:
     seed_initial_content(db)
 

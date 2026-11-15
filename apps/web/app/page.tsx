@@ -33,8 +33,6 @@ const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export default function Home() {
   const [paths, setPaths] = useState<LearningPath[]>([]);
   const [progress, setProgress] = useState<Record<number, Progress>>({});
-  const [displayName, setDisplayName] = useState("");
-  const [email, setEmail] = useState("");
   const [userId, setUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingModule, setSavingModule] = useState<number | null>(null);
@@ -86,26 +84,8 @@ export default function Home() {
     if (userId) {
       return userId;
     }
-    if (!displayName.trim() || !email.trim()) {
-      throw new Error("Renseigne ton nom et ton adresse email pour commencer.");
-    }
-
-    const response = await fetch(`${apiUrl}/api/v1/users`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        display_name: displayName.trim(),
-        email: email.trim(),
-      }),
-    });
-    if (!response.ok) {
-      throw new Error("La création du profil a échoué. Vérifie ton email.");
-    }
-
-    const user = (await response.json()) as { id: number };
-    window.localStorage.setItem("auto-sec-user-id", String(user.id));
-    setUserId(user.id);
-    return user.id;
+    window.location.href = "/auth";
+    throw new Error("Redirection vers la connexion.");
   }
 
   async function updateModuleProgress(moduleId: number, completed = false) {
@@ -151,23 +131,10 @@ export default function Home() {
         </p>
 
         {!userId && (
-          <div className="profileForm">
-            <p className="formTitle">Créer ton profil d’apprentissage</p>
-            <div className="formFields">
-              <input
-                aria-label="Nom affiché"
-                placeholder="Ton nom"
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-              />
-              <input
-                aria-label="Adresse email"
-                placeholder="Ton email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </div>
+          <div className="profileCallout">
+            <strong>Commence ton parcours avec un compte étudiant.</strong>
+            <span>Ta progression sera sauvegardée et accessible sur tous tes appareils.</span>
+            <Link className="primaryButton" href="/auth">Se connecter ou créer un compte</Link>
           </div>
         )}
       </header>

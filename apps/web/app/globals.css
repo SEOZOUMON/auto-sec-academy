@@ -20,6 +20,67 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+.navbar {
+  border-bottom: 1px solid var(--border);
+  background: rgba(7, 17, 31, 0.86);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.navInner {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin: 0 auto;
+  max-width: 1100px;
+  min-height: 68px;
+  padding: 0 24px;
+}
+
+.brand {
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+}
+
+.brand span {
+  color: var(--accent);
+}
+
+.navLinks {
+  align-items: center;
+  display: flex;
+  gap: 20px;
+}
+
+.navLinks a {
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.navLinks a:hover {
+  color: var(--text);
+}
+
+.userName {
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.navButton {
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  color: var(--accent) !important;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 9px 13px;
+}
+
 .container {
   margin: 0 auto;
   max-width: 1100px;
@@ -79,6 +140,26 @@ h3 {
   margin-top: 28px;
   max-width: 620px;
   padding: 18px;
+}
+
+.profileCallout {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+  margin-top: 28px;
+  max-width: 620px;
+  padding: 18px;
+}
+
+.profileCallout span {
+  color: var(--muted);
+}
+
+.profileCallout .primaryButton {
+  justify-self: start;
+  text-decoration: none;
 }
 
 .formTitle {
@@ -306,6 +387,70 @@ input {
 
 .feedback.error {
   color: #ff9a9a;
+}
+
+.authPage {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: calc(100vh - 68px);
+  padding: 40px 24px;
+}
+
+.authCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  max-width: 460px;
+  padding: 32px;
+  width: 100%;
+}
+
+.authCard h1 {
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  margin-bottom: 12px;
+}
+
+.authIntro {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.authTabs {
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+  margin: 26px 0 20px;
+}
+
+.authTabs button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 10px 12px;
+}
+
+.authTabs .activeTab {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.authForm {
+  display: grid;
+  gap: 12px;
+}
+
+.authForm .primaryButton {
+  margin-top: 8px;
+}
+
+@media (max-width: 650px) {
+  .navLinks > a:not(.navButton),
+  .userName {
+    display: none;
+  }
 }
 
 .number {

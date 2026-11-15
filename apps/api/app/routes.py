@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
+from app.auth import create_access_token, hash_password, verify_password
 from app.models import (
     LearningPath,
     Module,
@@ -15,6 +16,9 @@ from app.models import (
 )
 from app.schemas import (
     LearningPathResponse,
+    AuthLogin,
+    AuthRegister,
+    AuthResponse,
     ModuleDetailResponse,
     QuizResponse,
     QuizResult,
@@ -26,6 +30,37 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api/v1")
+
+
+@router.post("/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+def register(payload: AuthRegister, db: Session = Depends(get_db)) -> AuthResponse:
+    existing_user = db.scalar(select(User).where(User.email == payload.email))
+    if existing_user:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email déjà utilisé")
+
+    user = User(
+        email=payload.email,
+        display_name=payload.display_name,
+        language=payload.language,
+        password_hash=hash_password(payload.password),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {"access_token": create_access_token(user.id), "user": user}
+
+
+@router.post("/auth/login", response_model=AuthResponse)
+def login(payload: AuthLogin, db: Session = Depends(get_db)) -> AuthResponse:
+    user = db.scalar(select(User).where(User.email == payload.email))
+    if not user or not user.password_hash or not verify_password(
+        payload.password, user.password_hash
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Email ou mot de passe incorrect",
+        )
+    return {"access_token": create_access_token(user.id), "user": user}
 
 
 @router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
