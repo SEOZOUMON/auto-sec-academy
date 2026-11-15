@@ -138,12 +138,14 @@ class LabResponse(BaseModel):
 
 class LabFlagSubmission(BaseModel):
     flag: str = Field(min_length=1, max_length=120)
+    user_id: int | None = Field(default=None, gt=0)
 
 
 class LabFlagResult(BaseModel):
     correct: bool
     points: int
     message: str
+    attempt_id: int | None = None
 
 
 class BadgeResponse(BaseModel):
@@ -174,6 +176,8 @@ class DashboardResponse(BaseModel):
     progress_percent: int
     badges: list[BadgeResponse]
     recent_progress: list[DashboardProgressResponse]
+    completed_labs: int
+    total_lab_points: int
 
 
 class ProgressUpdate(BaseModel):

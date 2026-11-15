@@ -17,6 +17,8 @@ type Dashboard = {
     progress_percent: number;
     updated_at: string;
   }[];
+  completed_labs: number;
+  total_lab_points: number;
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -71,6 +73,10 @@ export default function ProfilePage() {
         <div className="profileStat">
           <strong>{dashboard.badges.length}</strong>
           <span>badges obtenus</span>
+        </div>
+        <div className="profileStat">
+          <strong>{dashboard.total_lab_points}</strong>
+          <span>points de laboratoire</span>
         </div>
       </section>
 

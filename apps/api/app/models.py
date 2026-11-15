@@ -198,6 +198,21 @@ class LabFlag(Base):
     lab: Mapped[Lab] = relationship(back_populates="flags")
 
 
+class LabAttempt(Base):
+    __tablename__ = "lab_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"))
+    submitted_flag: Mapped[str] = mapped_column(String(120))
+    is_correct: Mapped[bool] = mapped_column(Boolean, default=False)
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped[User] = relationship()
+    lab: Mapped[Lab] = relationship()
+
+
 class ModulePrerequisite(Base):
     __tablename__ = "module_prerequisites"
     __table_args__ = (UniqueConstraint("module_id", "prerequisite_id"),)

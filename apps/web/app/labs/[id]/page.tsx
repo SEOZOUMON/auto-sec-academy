@@ -89,10 +89,15 @@ export default function LabPage({ params }: { params: Promise<{ id: string }> })
   const frames = lab ? scenarioFrames[lab.scenario_type] ?? [] : [];
 
   async function submitFlag() {
+    const userId = window.localStorage.getItem("auto-sec-user-id");
+    if (!userId) {
+      setResult("Connecte-toi pour enregistrer ta progression.");
+      return;
+    }
     const response = await fetch(`${apiUrl}/api/v1/labs/${id}/flags`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ flag }),
+      body: JSON.stringify({ flag, user_id: Number(userId) }),
     });
     const data = (await response.json()) as {
       correct: boolean;
