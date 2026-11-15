@@ -87,6 +87,25 @@ export function saveValidatedFlag(flag: string) {
   write(flagsKey, [...values]);
 }
 
+export function hasValidatedFlag(flag: string) {
+  return getValidatedFlags().includes(flag);
+}
+
+export async function syncLabFlag(labId: number, flag: string) {
+  const userId = getStoredUserId();
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (!userId || !apiUrl) return;
+  try {
+    await fetch(`${apiUrl}/api/v1/labs/${labId}/flags`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ flag, user_id: userId }),
+    });
+  } catch {
+    // Local validation remains available when the API is offline.
+  }
+}
+
 export function getStoredUserId(): number | null {
   if (typeof window === "undefined") return null;
   const value = window.localStorage.getItem("auto-sec-user-id");
