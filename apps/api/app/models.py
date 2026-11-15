@@ -149,6 +149,20 @@ class QuizOption(Base):
     question: Mapped[QuizQuestion] = relationship(back_populates="options")
 
 
+class Command(Base):
+    __tablename__ = "commands"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    category: Mapped[str] = mapped_column(String(80), index=True)
+    syntax: Mapped[str] = mapped_column(String(500))
+    description: Mapped[str] = mapped_column(Text)
+    usage_example: Mapped[str] = mapped_column(Text)
+    risk_level: Mapped[str] = mapped_column(String(30), default="observation")
+    official_url: Mapped[str] = mapped_column(String(500))
+    is_published: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class PathModule(Base):
     __tablename__ = "path_modules"
     __table_args__ = (UniqueConstraint("path_id", "module_id"),)

@@ -110,6 +110,19 @@ class QuizResult(BaseModel):
     results: list[QuizQuestionResult]
 
 
+class CommandResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    category: str
+    syntax: str
+    description: str
+    usage_example: str
+    risk_level: str
+    official_url: str
+
+
 class ProgressUpdate(BaseModel):
     status: ProgressStatus
     progress_percent: int = Field(ge=0, le=100)
