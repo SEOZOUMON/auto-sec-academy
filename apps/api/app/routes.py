@@ -169,7 +169,10 @@ def list_commands(
     if search:
         pattern = f"%{search.strip()}%"
         statement = statement.where(
-            Command.name.ilike(pattern) | Command.description.ilike(pattern)
+            Command.name.ilike(pattern)
+            | Command.description.ilike(pattern)
+            | Command.syntax.ilike(pattern)
+            | Command.usage_example.ilike(pattern)
         )
     return db.scalars(statement).all()
 

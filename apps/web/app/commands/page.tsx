@@ -114,8 +114,20 @@ export default function CommandsPage() {
               target="_blank"
               rel="noreferrer"
             >
-              Documentation officielle ↗
+              En savoir plus ↗
             </a>
+            <details className="commandDetails">
+              <summary>Voir l’explication pédagogique</summary>
+              <p>
+                Cette commande s’utilise uniquement dans un environnement
+                virtuel ou un banc explicitement autorisé. Commence par
+                observer, documente tes hypothèses, puis vérifie ton résultat
+                dans le laboratoire correspondant.
+              </p>
+              <a href={command.official_url} target="_blank" rel="noreferrer">
+                Lire la documentation officielle
+              </a>
+            </details>
           </article>
         ))}
       </section>
