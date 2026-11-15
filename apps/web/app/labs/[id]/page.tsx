@@ -10,6 +10,7 @@ type Lab = {
   objectives: string;
   difficulty: string;
   estimated_minutes: number;
+  scenario_type: string;
 };
 
 type Frame = {
@@ -20,13 +21,34 @@ type Frame = {
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const frames: Frame[] = [
-  { timestamp: "00:00.120", id: "0x180", data: "00 32 00 00 00 00 00 00", signal: "Vitesse véhicule" },
-  { timestamp: "00:00.180", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "État porte" },
-  { timestamp: "00:00.240", id: "0x310", data: "2F 80 10 00 00 00 00 00", signal: "Température" },
-  { timestamp: "00:00.300", id: "0x180", data: "00 34 00 00 00 00 00 00", signal: "Vitesse véhicule" },
-  { timestamp: "00:00.360", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "État porte" },
-];
+const scenarioFrames: Record<string, Frame[]> = {
+  can_observation: [
+    { timestamp: "00:00.120", id: "0x180", data: "00 32 00 00 00 00 00 00", signal: "Vitesse véhicule" },
+    { timestamp: "00:00.180", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "État porte" },
+    { timestamp: "00:00.240", id: "0x310", data: "2F 80 10 00 00 00 00 00", signal: "Température" },
+    { timestamp: "00:00.300", id: "0x180", data: "00 34 00 00 00 00 00 00", signal: "Vitesse véhicule" },
+    { timestamp: "00:00.360", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "État porte" },
+  ],
+  can_replay: [
+    { timestamp: "00:00.120", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "État porte" },
+    { timestamp: "00:00.180", id: "0x180", data: "00 32 00 00 00 00 00 00", signal: "Vitesse" },
+    { timestamp: "00:00.240", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "Répétition" },
+    { timestamp: "00:00.300", id: "0x310", data: "2F 80 10 00 00 00 00 00", signal: "Température" },
+    { timestamp: "00:00.360", id: "0x2A0", data: "01 00 00 00 00 00 00 00", signal: "Répétition" },
+  ],
+  can_spoofing: [
+    { timestamp: "00:00.120", id: "0x180", data: "00 32 00 00 00 00 00 00", signal: "Vitesse cohérente" },
+    { timestamp: "00:00.180", id: "0x310", data: "2F 80 10 00 00 00 00 00", signal: "Température" },
+    { timestamp: "00:00.240", id: "0x310", data: "FF FF FF FF 00 00 00 00", signal: "Signal incohérent" },
+    { timestamp: "00:00.300", id: "0x180", data: "00 34 00 00 00 00 00 00", signal: "Vitesse cohérente" },
+  ],
+  can_fuzzing: [
+    { timestamp: "00:00.120", id: "0x7E0", data: "10 03 00 00 00 00 00 00", signal: "Requête acceptée" },
+    { timestamp: "00:00.180", id: "0x7E0", data: "FF FF FF FF FF FF FF FF", signal: "Entrée invalide" },
+    { timestamp: "00:00.240", id: "0x7E8", data: "7F 10 31 00 00 00 00 00", signal: "Réponse négative" },
+    { timestamp: "00:00.300", id: "0x7E0", data: "22 F1 90 00 00 00 00 00", signal: "Requête acceptée" },
+  ],
+};
 
 export default function LabPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -46,9 +68,10 @@ export default function LabPage({ params }: { params: Promise<{ id: string }> })
   }, [id]);
 
   const uniqueIds = useMemo(
-    () => [...new Set(frames.map((frame) => frame.id))],
-    [],
+    () => [...new Set((lab ? scenarioFrames[lab.scenario_type] : []).map((frame) => frame.id))],
+    [lab],
   );
+  const frames = lab ? scenarioFrames[lab.scenario_type] ?? [] : [];
 
   async function submitFlag() {
     const response = await fetch(`${apiUrl}/api/v1/labs/${id}/flags`, {
