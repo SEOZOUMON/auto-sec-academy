@@ -11,12 +11,30 @@ class UserCreate(BaseModel):
     language: str = Field(default="fr", pattern="^(fr|en)$")
 
 
+class AuthRegister(BaseModel):
+    email: str
+    display_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+    language: str = Field(default="fr", pattern="^(fr|en)$")
+
+
+class AuthLogin(BaseModel):
+    email: str
+    password: str
+
+
 class UserResponse(UserCreate):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     role: UserRole
     created_at: datetime
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
 
 
 class ModuleSummary(BaseModel):
