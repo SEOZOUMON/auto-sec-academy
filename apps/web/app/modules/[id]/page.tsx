@@ -2,219 +2,157 @@
 
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
-
-type Lesson = {
-  id: number;
-  title: string;
-  content: string;
-  order_index: number;
-};
-
-type ModuleDetail = {
-  id: number;
-  title: string;
-  description: string;
-  level: string;
-  estimated_minutes: number;
-  lessons: Lesson[];
-};
-
-type Quiz = {
-  id: number;
-  passing_score: number;
-  questions: {
-    id: number;
-    text: string;
-    options: { id: number; text: string }[];
-  }[];
-};
+import { getCurriculumModule, type CurriculumModule } from "../../../data/curriculum";
+import {
+  getLocalProgress,
+  getLocalQuizScores,
+  saveLocalProgress,
+  saveLocalQuizScore,
+  syncProgress,
+  type LocalProgress,
+} from "../../../lib/storage";
 
 type QuizResult = {
   score: number;
   passed: boolean;
-  results: { question_id: number; correct: boolean; explanation: string }[];
+  explanations: string[];
 };
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-export default function ModulePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default function ModulePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const [module, setModule] = useState<ModuleDetail | null>(null);
-  const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [module, setModule] = useState<CurriculumModule | null>(null);
+  const [progress, setProgress] = useState<LocalProgress | null>(null);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [completed, setCompleted] = useState(false);
-  const [message, setMessage] = useState("");
+  const [readLessons, setReadLessons] = useState<string[]>([]);
 
   useEffect(() => {
-    Promise.all([
-      fetch(`${apiUrl}/api/v1/modules/${id}`),
-      fetch(`${apiUrl}/api/v1/modules/${id}/quiz`),
-    ])
-      .then(async ([moduleResponse, quizResponse]) => {
-        if (!moduleResponse.ok) {
-          throw new Error("Module introuvable.");
-        }
-        const moduleData = (await moduleResponse.json()) as ModuleDetail;
-        const quizData = quizResponse.ok
-          ? ((await quizResponse.json()) as Quiz)
-          : null;
-        return { moduleData, quizData };
-      })
-      .then(({ moduleData, quizData }) => {
-        setModule(moduleData);
-        setQuiz(quizData);
-      })
-      .catch((error: Error) => setMessage(error.message))
-      .finally(() => setLoading(false));
+    setModule(getCurriculumModule(id) ?? null);
+    setProgress(getLocalProgress().find((item) => item.moduleId === id) ?? null);
+    const previousScore = getLocalQuizScores().find((item) => item.moduleId === id);
+    if (previousScore) {
+      setQuizResult({
+        score: previousScore.score,
+        passed: previousScore.passed,
+        explanations: [],
+      });
+    }
   }, [id]);
-
-  async function completeModule() {
-    const userId = window.localStorage.getItem("auto-sec-user-id");
-    if (!userId || !module) {
-      setMessage("Crée d’abord ton profil depuis la page principale.");
-      return;
-    }
-
-    const response = await fetch(
-      `${apiUrl}/api/v1/users/${userId}/progress/${module.id}`,
-      {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: "completed",
-          progress_percent: 100,
-        }),
-      },
-    );
-    if (!response.ok) {
-      setMessage("La validation du module a échoué.");
-      return;
-    }
-    setCompleted(true);
-    setMessage("Module validé. Bravo pour cette étape !");
-  }
-
-  async function submitQuiz() {
-    const userId = window.localStorage.getItem("auto-sec-user-id");
-    if (!userId || !quiz) {
-      setMessage("Crée d’abord ton profil depuis la page principale.");
-      return;
-    }
-    if (Object.keys(answers).length !== quiz.questions.length) {
-      setMessage("Réponds à toutes les questions avant de valider.");
-      return;
-    }
-
-    const response = await fetch(
-      `${apiUrl}/api/v1/users/${userId}/modules/${module?.id}/quiz/submit`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers }),
-      },
-    );
-    if (!response.ok) {
-      setMessage("La correction du quiz a échoué.");
-      return;
-    }
-    setQuizResult((await response.json()) as QuizResult);
-  }
-
-  if (loading) {
-    return <main className="container"><p className="feedback">Chargement du cours...</p></main>;
-  }
 
   if (!module) {
     return (
       <main className="container">
-        <p className="feedback error">{message || "Module introuvable."}</p>
+        <p className="feedback error">Module introuvable dans le curriculum local.</p>
         <Link className="secondaryButton" href="/">Retour au parcours</Link>
       </main>
     );
+  }
+
+  const currentModule = module;
+
+  function markLessonRead(lessonId: string) {
+    setReadLessons((current) => current.includes(lessonId) ? current : [...current, lessonId]);
+    const next = saveLocalProgress({
+      moduleId: currentModule.id,
+      status: "in_progress",
+      progressPercent: Math.max(progress?.progressPercent ?? 0, 25),
+    });
+    setProgress(next);
+    void syncProgress(currentModule, next);
+  }
+
+  function submitQuiz() {
+    if (Object.keys(answers).length !== currentModule.quiz.questions.length) {
+      setQuizResult({ score: 0, passed: false, explanations: ["Réponds aux trois questions avant de corriger."] });
+      return;
+    }
+    const correct = currentModule.quiz.questions.filter(
+      (question) => answers[question.id] === question.correctOption,
+    );
+    const score = Math.round((correct.length / currentModule.quiz.questions.length) * 100);
+    const passed = score >= currentModule.quiz.passingScore;
+    const result = {
+      score,
+      passed,
+      explanations: currentModule.quiz.questions.map((question) => question.explanation),
+    };
+    setQuizResult(result);
+    saveLocalQuizScore({ moduleId: currentModule.id, score, passed });
+    if (passed) {
+      const next = saveLocalProgress({
+        moduleId: currentModule.id,
+        status: "completed",
+        progressPercent: 100,
+      });
+      setProgress(next);
+      void syncProgress(currentModule, next);
+    }
   }
 
   return (
     <main className="container">
       <Link className="backLink" href="/">← Retour au parcours</Link>
       <header className="moduleHero">
-        <p className="eyebrow">MODULE · {module.level.toUpperCase()}</p>
+        <p className="eyebrow">NIVEAU {module.level} · {module.levelLabel.toUpperCase()}</p>
         <h1>{module.title}</h1>
         <p className="heroText">{module.description}</p>
-        <span className="available">{module.estimated_minutes} minutes</span>
+        <div className="moduleMeta">
+          <span className="available">{module.estimatedMinutes} minutes</span>
+          <span className={progress?.status === "completed" ? "available" : "locked"}>
+            {progress?.status === "completed" ? "Module terminé" : "Accès libre"}
+          </span>
+        </div>
       </header>
 
       <section className="lessonList">
-        {module.lessons.map((lesson, index) => (
-          <article className="lesson" key={lesson.id}>
-            <p className="level">LEÇON {index + 1}</p>
-            <h2>{lesson.title}</h2>
-            <p>{lesson.content}</p>
-          </article>
-        ))}
+        {module.lessons.map((lesson, index) => {
+          const read = readLessons.includes(lesson.id);
+          return (
+            <article className={`lesson ${read ? "lessonRead" : ""}`} key={lesson.id}>
+              <p className="level">LEÇON {index + 1} · {read ? "LUE" : "À LIRE"}</p>
+              <h2>{lesson.title}</h2>
+              <p>{lesson.content}</p>
+              <ul className="keyPoints">
+                {lesson.keyPoints.map((point) => <li key={point}>{point}</li>)}
+              </ul>
+              <button className="secondaryButton" onClick={() => markLessonRead(lesson.id)}>
+                {read ? "Leçon validée" : "Marquer comme lue"}
+              </button>
+            </article>
+          );
+        })}
       </section>
 
-      {quiz && (
-        <section className="quiz">
-          <p className="eyebrow">VALIDATION</p>
-          <h2>Quiz du module</h2>
-          <p className="quizHint">
-            Il faut obtenir au moins {quiz.passing_score}% pour valider automatiquement le module.
-          </p>
-          {quiz.questions.map((question, index) => (
-            <fieldset className="quizQuestion" key={question.id}>
-              <legend>{index + 1}. {question.text}</legend>
-              {question.options.map((option) => (
-                <label className="quizOption" key={option.id}>
-                  <input
-                    type="radio"
-                    name={`question-${question.id}`}
-                    checked={answers[question.id] === option.id}
-                    onChange={() =>
-                      setAnswers((current) => ({
-                        ...current,
-                        [question.id]: option.id,
-                      }))
-                    }
-                  />
-                  {option.text}
-                </label>
-              ))}
-            </fieldset>
-          ))}
-          <button className="primaryButton" onClick={submitQuiz}>
-            Corriger le quiz
-          </button>
-          {quizResult && (
-            <div className={quizResult.passed ? "quizResult passed" : "quizResult"}>
-              <strong>Score : {quizResult.score}%</strong>
-              <p>
-                {quizResult.passed
-                  ? "Quiz réussi, le module est validé."
-                  : "Quiz non réussi. Relis les leçons et réessaie."}
-              </p>
-              {quizResult.results.map((result) => (
-                <p key={result.question_id}>
-                  {result.correct ? "✓" : "✗"} {result.explanation}
-                </p>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      <section className="completion">
-        <h2>Valider ce module</h2>
-        <p>Après avoir lu les leçons, valide cette étape pour mettre à jour ta progression.</p>
-        <button className="primaryButton" onClick={completeModule} disabled={completed}>
-          {completed ? "Module terminé" : "Marquer comme terminé"}
-        </button>
-        {message && <p className="feedback">{message}</p>}
+      <section className="quiz">
+        <p className="eyebrow">VALIDATION · QUIZ</p>
+        <h2>Vérifie tes connaissances</h2>
+        <p className="quizHint">
+          Trois questions techniques · seuil de réussite : {module.quiz.passingScore}%.
+        </p>
+        {module.quiz.questions.map((question, index) => (
+          <fieldset className="quizQuestion" key={question.id}>
+            <legend>{index + 1}. {question.question}</legend>
+            {question.options.map((option, optionIndex) => (
+              <label className="quizOption" key={option}>
+                <input
+                  type="radio"
+                  name={question.id}
+                  checked={answers[question.id] === optionIndex}
+                  onChange={() => setAnswers((current) => ({ ...current, [question.id]: optionIndex }))}
+                />
+                {option}
+              </label>
+            ))}
+          </fieldset>
+        ))}
+        <button className="primaryButton" onClick={submitQuiz}>Corriger le quiz</button>
+        {quizResult && (
+          <div className={quizResult.passed ? "quizResult passed" : "quizResult"}>
+            <strong>Score : {quizResult.score}%</strong>
+            <p>{quizResult.passed ? "Module validé et progression enregistrée localement." : "Relis les leçons et réessaie."}</p>
+            {quizResult.explanations.map((explanation, index) => <p key={index}>{explanation}</p>)}
+          </div>
+        )}
       </section>
     </main>
   );

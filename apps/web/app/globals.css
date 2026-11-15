@@ -385,6 +385,13 @@ input {
   gap: 8px;
 }
 
+.prerequisiteText {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  margin: 10px 0 0;
+}
+
 .backLink {
   color: var(--accent);
   display: inline-block;
@@ -395,6 +402,13 @@ input {
 .moduleHero {
   border-bottom: 1px solid var(--border);
   padding-bottom: 40px;
+}
+
+.moduleMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
 }
 
 .pageHeader {
@@ -871,6 +885,10 @@ input {
   padding: 24px;
 }
 
+.lessonRead {
+  border-color: var(--accent);
+}
+
 .lesson h2,
 .completion h2 {
   font-size: 1.4rem;
@@ -881,6 +899,17 @@ input {
 .completion p {
   color: var(--muted);
   line-height: 1.8;
+}
+
+.keyPoints {
+  color: var(--muted);
+  line-height: 1.7;
+  margin: 16px 0;
+  padding-left: 20px;
+}
+
+.keyPoints li::marker {
+  color: var(--accent);
 }
 
 .completion {
