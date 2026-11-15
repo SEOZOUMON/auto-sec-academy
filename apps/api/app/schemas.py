@@ -59,6 +59,39 @@ class ModuleDetailResponse(ModuleSummary):
     lessons: list[LessonResponse]
 
 
+class QuizOptionResponse(BaseModel):
+    id: int
+    text: str
+
+
+class QuizQuestionResponse(BaseModel):
+    id: int
+    text: str
+    options: list[QuizOptionResponse]
+
+
+class QuizResponse(BaseModel):
+    id: int
+    passing_score: int
+    questions: list[QuizQuestionResponse]
+
+
+class QuizSubmission(BaseModel):
+    answers: dict[int, int]
+
+
+class QuizQuestionResult(BaseModel):
+    question_id: int
+    correct: bool
+    explanation: str
+
+
+class QuizResult(BaseModel):
+    score: int
+    passed: bool
+    results: list[QuizQuestionResult]
+
+
 class ProgressUpdate(BaseModel):
     status: ProgressStatus
     progress_percent: int = Field(ge=0, le=100)

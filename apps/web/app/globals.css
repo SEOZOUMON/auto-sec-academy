@@ -220,6 +220,70 @@ input {
   max-width: 780px;
 }
 
+.quiz {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 24px;
+  max-width: 780px;
+  padding: 24px;
+}
+
+.quiz h2 {
+  margin-bottom: 8px;
+}
+
+.quizHint {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.quizQuestion {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 24px 0 0;
+  padding: 20px 0 0;
+}
+
+.quizQuestion legend {
+  font-weight: 700;
+  margin-bottom: 14px;
+  padding: 0;
+}
+
+.quizOption {
+  align-items: flex-start;
+  color: var(--muted);
+  display: flex;
+  gap: 10px;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+
+.quizOption input {
+  flex: 0 0 auto;
+  margin-top: 4px;
+  padding: 0;
+}
+
+.quizResult {
+  border: 1px solid #6d4343;
+  border-radius: 8px;
+  color: #ffb1b1;
+  margin-top: 20px;
+  padding: 16px;
+}
+
+.quizResult.passed {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.quizResult p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
 .secondaryButton {
   background: transparent;
   border: 1px solid var(--accent);
