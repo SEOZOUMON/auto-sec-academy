@@ -5,6 +5,17 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 API_DIR="$ROOT_DIR/apps/api"
 WEB_DIR="$ROOT_DIR/apps/web"
+VENV_DIR="$API_DIR/.venv"
+
+if [ -x "$VENV_DIR/Scripts/python.exe" ]; then
+  PYTHON_BIN="$VENV_DIR/Scripts/python.exe"
+  PIP_BIN="$VENV_DIR/Scripts/pip.exe"
+  UVICORN_BIN="$VENV_DIR/Scripts/uvicorn.exe"
+else
+  PYTHON_BIN="$VENV_DIR/bin/python"
+  PIP_BIN="$VENV_DIR/bin/pip"
+  UVICORN_BIN="$VENV_DIR/bin/uvicorn"
+fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "Python 3 est requis." >&2
@@ -16,10 +27,22 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ ! -x "$API_DIR/.venv/bin/uvicorn" ]; then
+if [ ! -x "$PYTHON_BIN" ]; then
   echo "Installation des dépendances Python..."
-  python3 -m venv "$API_DIR/.venv"
-  "$API_DIR/.venv/bin/pip" install -r "$API_DIR/requirements.txt"
+  python3 -m venv "$VENV_DIR"
+  if [ -x "$VENV_DIR/Scripts/python.exe" ]; then
+    PYTHON_BIN="$VENV_DIR/Scripts/python.exe"
+    PIP_BIN="$VENV_DIR/Scripts/pip.exe"
+    UVICORN_BIN="$VENV_DIR/Scripts/uvicorn.exe"
+  else
+    PYTHON_BIN="$VENV_DIR/bin/python"
+    PIP_BIN="$VENV_DIR/bin/pip"
+    UVICORN_BIN="$VENV_DIR/bin/uvicorn"
+  fi
+  "$PIP_BIN" install -r "$API_DIR/requirements.txt"
+elif [ ! -x "$PIP_BIN" ] || [ ! -x "$UVICORN_BIN" ]; then
+  echo "Installation des dépendances Python..."
+  "$PIP_BIN" install -r "$API_DIR/requirements.txt"
 fi
 
 if [ ! -d "$WEB_DIR/node_modules" ]; then
@@ -37,7 +60,7 @@ echo "Démarrage de l'API sur http://localhost:8000..."
 (
   cd "$API_DIR"
   DATABASE_URL="${DATABASE_URL:-sqlite:///./dev.db}" \
-    .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+    "$UVICORN_BIN" app.main:app --host 0.0.0.0 --port 8000
 ) &
 API_PID=$!
 

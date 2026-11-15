@@ -17,6 +17,11 @@ cd auto-sec-academy
 
 Puis ouvrir http://localhost:3000.
 
+Dans Git Bash, exécuter `./scripts/dev.sh` dans le terminal. Ne pas saisir
+les lignes `AutoSec Academy est disponible...` ou `http://localhost:3000` dans
+le terminal : la première est un message d’information et la seconde doit
+être ouverte dans un navigateur.
+
 Le script crée automatiquement l’environnement Python, installe les
 dépendances et utilise SQLite pour le développement local. Pour arrêter les
 serveurs, appuyer sur `Ctrl+C`.
