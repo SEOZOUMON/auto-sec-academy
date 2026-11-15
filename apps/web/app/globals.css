@@ -532,6 +532,14 @@ input {
   line-height: 1.7;
 }
 
+.labType {
+  color: var(--accent) !important;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin: 12px 0 0;
+  text-transform: uppercase;
+}
+
 .objectiveBox {
   background: #09182a;
   border-radius: 8px;
@@ -655,6 +663,41 @@ input {
 
 .feedback.success {
   color: var(--accent);
+}
+
+.otherLabs {
+  margin-top: 24px;
+  max-width: 800px;
+}
+
+.otherLabs h2 {
+  font-size: 1.35rem;
+  margin-bottom: 14px;
+}
+
+.otherLabsList {
+  display: grid;
+  gap: 8px;
+}
+
+.otherLabLink {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  display: flex;
+  justify-content: space-between;
+  padding: 13px 15px;
+  text-decoration: none;
+}
+
+.otherLabLink:hover {
+  border-color: var(--accent);
+}
+
+.otherLabLink small {
+  color: var(--muted);
 }
 
 .profileHeader {
