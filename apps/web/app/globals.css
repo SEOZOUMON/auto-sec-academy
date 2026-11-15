@@ -371,6 +371,171 @@ input {
   text-decoration: none;
 }
 
+.labGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.labCard,
+.flagPanel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.labCardTop,
+.busHeader,
+.flagForm {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.labCard h2 {
+  font-size: 1.4rem;
+  margin: 18px 0 10px;
+}
+
+.labCard > p,
+.labInstructions > p {
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.objectiveBox {
+  background: #09182a;
+  border-radius: 8px;
+  display: grid;
+  gap: 7px;
+  margin: 18px 0;
+  padding: 14px;
+}
+
+.objectiveBox span {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.labCard .primaryButton {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.labWorkspace {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(260px, 0.8fr) minmax(500px, 1.6fr);
+  margin-bottom: 24px;
+}
+
+.labInstructions,
+.busPanel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 22px;
+}
+
+.labInstructions h2,
+.flagPanel h2 {
+  font-size: 1.45rem;
+  margin-bottom: 12px;
+}
+
+.idChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0;
+}
+
+.idChip {
+  background: var(--accent-dark);
+  border-radius: 6px;
+  color: var(--accent);
+  font-family: monospace;
+  padding: 7px 10px;
+}
+
+.safetyNotice {
+  border-left: 3px solid var(--accent);
+  padding-left: 12px;
+}
+
+.busHeader {
+  border-bottom: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding-bottom: 14px;
+}
+
+.liveDot {
+  color: #ff9a9a;
+}
+
+.frameTable {
+  overflow-x: auto;
+}
+
+.frameRow {
+  align-items: center;
+  border-bottom: 1px solid #18304a;
+  display: grid;
+  font-size: 0.78rem;
+  gap: 12px;
+  grid-template-columns: 90px 70px 1fr 150px;
+  min-width: 560px;
+  padding: 12px 0;
+}
+
+.frameRow span,
+.frameRow code {
+  color: var(--muted);
+}
+
+.frameRow strong {
+  color: var(--accent);
+}
+
+.frameHeader {
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+}
+
+.flagPanel {
+  max-width: 800px;
+}
+
+.flagPanel > p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.flagForm {
+  justify-content: flex-start;
+  margin-top: 18px;
+}
+
+.flagForm input {
+  max-width: 320px;
+}
+
+.feedback.success {
+  color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  .labWorkspace {
+    grid-template-columns: 1fr;
+  }
+}
+
 .lessonList {
   display: grid;
   gap: 14px;

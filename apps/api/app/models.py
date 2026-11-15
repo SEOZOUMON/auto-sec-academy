@@ -163,6 +163,37 @@ class Command(Base):
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class Lab(Base):
+    __tablename__ = "labs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    objectives: Mapped[str] = mapped_column(Text)
+    difficulty: Mapped[str] = mapped_column(String(40))
+    estimated_minutes: Mapped[int] = mapped_column(Integer)
+    scenario_type: Mapped[str] = mapped_column(String(60))
+    is_published: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    flags: Mapped[list["LabFlag"]] = relationship(
+        back_populates="lab",
+        cascade="all, delete-orphan",
+    )
+
+
+class LabFlag(Base):
+    __tablename__ = "lab_flags"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"))
+    label: Mapped[str] = mapped_column(String(120))
+    value_hash: Mapped[str] = mapped_column(String(64))
+    points: Mapped[int] = mapped_column(Integer, default=100)
+
+    lab: Mapped[Lab] = relationship(back_populates="flags")
+
+
 class PathModule(Base):
     __tablename__ = "path_modules"
     __table_args__ = (UniqueConstraint("path_id", "module_id"),)

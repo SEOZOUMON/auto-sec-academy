@@ -1,5 +1,6 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+import hashlib
 
 from app.models import (
     LearningPath,
@@ -7,6 +8,8 @@ from app.models import (
     ModuleLesson,
     ModuleQuiz,
     Command,
+    Lab,
+    LabFlag,
     PathModule,
     QuizOption,
     QuizQuestion,
@@ -264,4 +267,31 @@ def seed_commands(db: Session) -> None:
         ),
     ]
     db.add_all(commands)
+    db.commit()
+
+
+def seed_labs(db: Session) -> None:
+    if db.scalar(select(Lab).limit(1)):
+        return
+
+    lab = Lab(
+        slug="observer-bus-can-virtuel",
+        title="Observer un bus CAN virtuel",
+        description="Analyse un flux de trames simulées et identifie le message associé à la vitesse du véhicule.",
+        objectives="Utiliser l’observation, reconnaître un identifiant CAN et documenter une hypothèse sans injecter de trames.",
+        difficulty="beginner",
+        estimated_minutes=20,
+        scenario_type="can_observation",
+        is_published=True,
+    )
+    db.add(lab)
+    db.flush()
+    db.add(
+        LabFlag(
+            lab_id=lab.id,
+            label="Identifiant du signal vitesse",
+            value_hash=hashlib.sha256(b"CAN-OBS-180").hexdigest(),
+            points=100,
+        )
+    )
     db.commit()
