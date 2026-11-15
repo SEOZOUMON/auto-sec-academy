@@ -6,6 +6,7 @@ from app.models import (
     LearningPath,
     Module,
     ModuleLesson,
+    ModulePrerequisite,
     ModuleQuiz,
     Command,
     Lab,
@@ -389,6 +390,31 @@ def seed_learning_levels(db: Session) -> None:
             )
             if not relation:
                 db.add(PathModule(path_id=path.id, module_id=module.id, order_index=index))
+    db.commit()
+
+    ordered_modules = list(
+        db.scalars(
+            select(Module)
+            .join(PathModule)
+            .join(LearningPath)
+            .where(Module.is_published.is_(True), LearningPath.is_published.is_(True))
+            .order_by(LearningPath.order_index, PathModule.order_index)
+        ).all()
+    )
+    for previous, current in zip(ordered_modules, ordered_modules[1:]):
+        existing_prerequisite = db.scalar(
+            select(ModulePrerequisite).where(
+                ModulePrerequisite.module_id == current.id,
+                ModulePrerequisite.prerequisite_id == previous.id,
+            )
+        )
+        if not existing_prerequisite:
+            db.add(
+                ModulePrerequisite(
+                    module_id=current.id,
+                    prerequisite_id=previous.id,
+                )
+            )
     db.commit()
 
 
