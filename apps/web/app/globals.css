@@ -311,6 +311,16 @@ input {
   padding: 22px;
 }
 
+.lockedCard {
+  opacity: 0.62;
+}
+
+.lockedHint {
+  color: var(--muted);
+  font-size: 0.78rem;
+  padding: 8px 0;
+}
+
 .cardContent {
   flex: 1;
 }

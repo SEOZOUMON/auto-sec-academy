@@ -89,6 +89,11 @@ export default function Home() {
     path.modules.some((module) => !progress[module.id]),
   );
 
+  function isModuleUnlocked(module: Module) {
+    const moduleIndex = modules.findIndex((item) => item.id === module.id);
+    return moduleIndex === 0 || progress[modules[moduleIndex - 1].id]?.status === "completed";
+  }
+
   async function ensureUser() {
     if (userId) {
       return userId;
@@ -195,8 +200,9 @@ export default function Home() {
               {path.modules.map((module, index) => {
                 const moduleProgress = progress[module.id];
                 const completed = moduleProgress?.status === "completed";
+                const unlocked = isModuleUnlocked(module);
                 return (
-                  <div className="card" key={module.id}>
+                  <div className={`card ${unlocked ? "" : "lockedCard"}`} key={module.id}>
                     <span className="number">{index + 1}</span>
                     <div className="cardContent">
                       <p className="level">MODULE</p>
@@ -206,18 +212,24 @@ export default function Home() {
                         <span className={completed ? "available" : "locked"}>
                           {completed
                             ? "Terminé"
+                            : !unlocked
+                              ? "Verrouillé"
                             : `${module.estimated_minutes} min`}
                         </span>
                         <div className="cardActions">
-                          <Link
-                            className="secondaryButton"
-                            href={`/modules/${module.id}`}
-                          >
-                            Voir le cours
-                          </Link>
+                          {unlocked ? (
+                            <Link
+                              className="secondaryButton"
+                              href={`/modules/${module.id}`}
+                            >
+                              Voir le cours
+                            </Link>
+                          ) : (
+                            <span className="lockedHint">Prérequis requis</span>
+                          )}
                           <button
                             className="secondaryButton"
-                            disabled={savingModule === module.id}
+                            disabled={!unlocked || savingModule === module.id}
                             onClick={() =>
                               updateModuleProgress(module.id, !completed)
                             }

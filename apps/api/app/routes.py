@@ -10,6 +10,7 @@ from app.models import (
     Command,
     Lab,
     Module,
+    ModulePrerequisite,
     ModuleQuiz,
     PathModule,
     ProgressStatus,
@@ -37,6 +38,26 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api/v1")
+
+
+def has_completed_prerequisites(module_id: int, user_id: int, db: Session) -> bool:
+    prerequisite_ids = db.scalars(
+        select(ModulePrerequisite.prerequisite_id).where(
+            ModulePrerequisite.module_id == module_id
+        )
+    ).all()
+    if not prerequisite_ids:
+        return True
+    completed_ids = set(
+        db.scalars(
+            select(UserProgress.module_id).where(
+                UserProgress.user_id == user_id,
+                UserProgress.module_id.in_(prerequisite_ids),
+                UserProgress.status == ProgressStatus.COMPLETED,
+            )
+        ).all()
+    )
+    return set(prerequisite_ids).issubset(completed_ids)
 
 
 @router.post("/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
@@ -223,6 +244,11 @@ def submit_quiz(
     )
     if not module or not module.quiz:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz introuvable")
+    if not has_completed_prerequisites(module_id, user_id, db):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Termine les modules précédents avant ce quiz",
+        )
 
     results = []
     correct_answers = 0
@@ -271,6 +297,11 @@ def update_progress(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable")
     if not db.get(Module, module_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module introuvable")
+    if not has_completed_prerequisites(module_id, user_id, db):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Termine les modules précédents avant de continuer",
+        )
 
     progress = db.scalar(
         select(UserProgress).where(

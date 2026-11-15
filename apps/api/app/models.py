@@ -194,6 +194,17 @@ class LabFlag(Base):
     lab: Mapped[Lab] = relationship(back_populates="flags")
 
 
+class ModulePrerequisite(Base):
+    __tablename__ = "module_prerequisites"
+    __table_args__ = (UniqueConstraint("module_id", "prerequisite_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    module_id: Mapped[int] = mapped_column(ForeignKey("modules.id", ondelete="CASCADE"))
+    prerequisite_id: Mapped[int] = mapped_column(
+        ForeignKey("modules.id", ondelete="CASCADE")
+    )
+
+
 class PathModule(Base):
     __tablename__ = "path_modules"
     __table_args__ = (UniqueConstraint("path_id", "module_id"),)
