@@ -158,6 +158,24 @@ class BadgeResponse(BaseModel):
     awarded_at: datetime
 
 
+class DashboardProgressResponse(BaseModel):
+    module_id: int
+    module_title: str
+    module_level: str
+    status: ProgressStatus
+    progress_percent: int
+    updated_at: datetime
+
+
+class DashboardResponse(BaseModel):
+    user: UserResponse
+    total_modules: int
+    completed_modules: int
+    progress_percent: int
+    badges: list[BadgeResponse]
+    recent_progress: list[DashboardProgressResponse]
+
+
 class ProgressUpdate(BaseModel):
     status: ProgressStatus
     progress_percent: int = Field(ge=0, le=100)

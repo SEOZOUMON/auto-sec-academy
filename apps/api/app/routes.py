@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -28,6 +28,8 @@ from app.schemas import (
     ModuleDetailResponse,
     CommandResponse,
     BadgeResponse,
+    DashboardResponse,
+    DashboardProgressResponse,
     LabFlagResult,
     LabFlagSubmission,
     LabResponse,
@@ -383,3 +385,63 @@ def list_badges(user_id: int, db: Session = Depends(get_db)) -> list[dict]:
         }
         for item in awarded
     ]
+
+
+@router.get("/users/{user_id}/dashboard", response_model=DashboardResponse)
+def get_dashboard(user_id: int, db: Session = Depends(get_db)) -> dict:
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable")
+
+    total_modules = db.scalar(
+        select(func.count(Module.id)).where(Module.is_published.is_(True))
+    )
+    if total_modules is None:
+        total_modules = 0
+    progress_items = db.scalars(
+        select(UserProgress)
+        .options(joinedload(UserProgress.module))
+        .where(UserProgress.user_id == user_id)
+        .order_by(UserProgress.updated_at.desc())
+    ).all()
+    completed_modules = sum(
+        item.status == ProgressStatus.COMPLETED for item in progress_items
+    )
+    badges = db.scalars(
+        select(UserBadge)
+        .options(joinedload(UserBadge.badge))
+        .where(UserBadge.user_id == user_id)
+        .order_by(UserBadge.awarded_at)
+    ).all()
+    recent_progress = [
+        {
+            "module_id": item.module_id,
+            "module_title": item.module.title,
+            "module_level": item.module.level,
+            "status": item.status,
+            "progress_percent": item.progress_percent,
+            "updated_at": item.updated_at,
+        }
+        for item in progress_items[:8]
+    ]
+    return {
+        "user": user,
+        "total_modules": total_modules,
+        "completed_modules": completed_modules,
+        "progress_percent": round((completed_modules / total_modules) * 100)
+        if total_modules
+        else 0,
+        "badges": [
+            {
+                "id": item.badge.id,
+                "slug": item.badge.slug,
+                "name": item.badge.name,
+                "description": item.badge.description,
+                "icon": item.badge.icon,
+                "required_modules": item.badge.required_modules,
+                "awarded_at": item.awarded_at,
+            }
+            for item in badges
+        ],
+        "recent_progress": recent_progress,
+    }

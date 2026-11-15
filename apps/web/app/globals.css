@@ -657,6 +657,128 @@ input {
   color: var(--accent);
 }
 
+.profileHeader {
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  gap: 18px;
+  padding-bottom: 30px;
+}
+
+.profileHeader h1 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+}
+
+.profileHeader p:last-child {
+  color: var(--muted);
+}
+
+.avatar {
+  align-items: center;
+  background: var(--accent-dark);
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  display: flex;
+  flex: 0 0 64px;
+  font-size: 1.8rem;
+  font-weight: 700;
+  height: 64px;
+  justify-content: center;
+}
+
+.profileStats {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 24px 0;
+}
+
+.profileStat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: grid;
+  gap: 6px;
+  padding: 18px;
+}
+
+.profileStat strong {
+  color: var(--accent);
+  font-size: 1.8rem;
+}
+
+.profileStat span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.profileColumns {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1.2fr 0.8fr;
+}
+
+.profileSection {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 22px;
+}
+
+.profileSection h2 {
+  font-size: 1.35rem;
+  margin-bottom: 18px;
+}
+
+.activityList,
+.profileBadges {
+  display: grid;
+  gap: 10px;
+}
+
+.activityItem {
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px 0;
+  text-decoration: none;
+}
+
+.activityItem > div,
+.profileBadge > div {
+  display: grid;
+  gap: 4px;
+}
+
+.activityItem span:not(.available):not(.locked),
+.profileBadge small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.profileBadge {
+  align-items: center;
+  background: #09182a;
+  border-radius: 8px;
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+}
+
+.profileBadge > span {
+  font-size: 1.6rem;
+}
+
+@media (max-width: 800px) {
+  .profileColumns {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .labWorkspace {
     grid-template-columns: 1fr;
