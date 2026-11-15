@@ -1,4 +1,10 @@
 from fastapi import FastAPI
+from sqlalchemy import text
+
+from app.database import Base, engine, SessionLocal
+from app import models
+from app.routes import router
+from app.seed import seed_initial_content
 
 app = FastAPI(
     title="AutoSec Academy API",
@@ -6,10 +12,18 @@ app = FastAPI(
     version="0.1.0",
 )
 
+Base.metadata.create_all(bind=engine)
+with SessionLocal() as db:
+    seed_initial_content(db)
+
+app.include_router(router)
+
 
 @app.get("/health", tags=["system"])
 def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+    return {"status": "ok", "database": "ok"}
 
 
 @app.get("/api/v1", tags=["system"])
