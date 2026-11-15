@@ -2,20 +2,25 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { labs, type LabDifficulty } from "../../data/labs";
+import { labs, type LabCategory, type LabDifficulty } from "../../data/labs";
 import { getValidatedFlags } from "../../lib/storage";
 
 const filters: Array<"Tout" | LabDifficulty> = ["Tout", "Débutant", "Intermédiaire", "Avancé", "Expert"];
+const categories: Array<"Toutes" | LabCategory> = ["Toutes", "Pentest CAN", "Diagnostic UDS", "GRC & TARA", "Reverse Engineering", "Validation SIL/HIL"];
 
 export default function LabsPage() {
   const [filter, setFilter] = useState<(typeof filters)[number]>("Tout");
+  const [category, setCategory] = useState<(typeof categories)[number]>("Toutes");
   const [validated, setValidated] = useState<string[]>([]);
 
   useEffect(() => setValidated(getValidatedFlags()), []);
 
   const visibleLabs = useMemo(
-    () => labs.filter((lab) => filter === "Tout" || lab.difficulty === filter),
-    [filter],
+    () => labs.filter((lab) =>
+      (filter === "Tout" || lab.difficulty === filter)
+      && (category === "Toutes" || lab.category === category),
+    ),
+    [category, filter],
   );
 
   return (
@@ -30,13 +35,20 @@ export default function LabsPage() {
         </p>
       </header>
       <div className="categoryFilters labFilters">
-        {filters.map((item) => (
+        {categories.map((item) => (
           <button
-            className={filter === item ? "filterActive" : "filterButton"}
+            className={category === item ? "filterActive" : "filterButton"}
             key={item}
-            onClick={() => setFilter(item)}
+            onClick={() => setCategory(item)}
             type="button"
           >
+            {item}
+          </button>
+        ))}
+      </div>
+      <div className="categoryFilters labFilters">
+        {filters.map((item) => (
+          <button className={filter === item ? "filterActive" : "filterButton"} key={item} onClick={() => setFilter(item)} type="button">
             {item}
           </button>
         ))}
@@ -48,7 +60,7 @@ export default function LabsPage() {
               <span className="available">{lab.difficulty}</span>
               <span className="progress">{lab.estimatedMinutes} min · {lab.points} pts</span>
             </div>
-            <p className="labType">LAB {String(lab.id).padStart(2, "0")} · {lab.scenarioType}</p>
+            <p className="labType">LAB {String(lab.id).padStart(2, "0")} · {lab.category} · {lab.engine}</p>
             <h2>{lab.title}</h2>
             <p>{lab.description}</p>
             <div className="objectiveBox">

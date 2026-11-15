@@ -1025,6 +1025,385 @@ input {
   padding: 7px 10px;
 }
 
+.specializedWorkspace {
+  background: #09182a;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin: 28px 0;
+  padding: 22px;
+}
+
+.workspaceIntro {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+}
+
+.workspaceIntro h2 {
+  font-size: 1.55rem;
+  margin-bottom: 8px;
+}
+
+.workspaceIntro p:last-child {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+}
+
+.udsGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.8fr);
+}
+
+.udsConsole,
+.udsSidePanel,
+.reverseTerminal,
+.controlsCard {
+  background: #050c14;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.consoleHeader {
+  background: #0c2036;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 12px 14px;
+}
+
+.udsHistory {
+  font-family: "Courier New", monospace;
+  min-height: 270px;
+  padding: 14px;
+}
+
+.mutedLine,
+.udsExchange span {
+  color: var(--muted);
+  display: block;
+  font-size: 0.73rem;
+}
+
+.udsExchange {
+  border-bottom: 1px solid #18304a;
+  display: grid;
+  gap: 4px;
+  padding: 9px 0;
+}
+
+.requestLine {
+  color: #8fd7e5;
+}
+
+.positiveResponse {
+  color: var(--accent);
+}
+
+.negativeResponse {
+  color: #ff9a9a;
+}
+
+.udsCommand {
+  align-items: center;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+}
+
+.udsCommand span {
+  color: var(--accent);
+  font-family: monospace;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.udsCommand input {
+  min-width: 0;
+}
+
+.quickCommands,
+.terminalHints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 0 12px 12px;
+}
+
+.quickCommands button,
+.terminalHints button {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: monospace;
+  font-size: 0.65rem;
+  padding: 7px;
+}
+
+.quickCommands button:hover,
+.terminalHints button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.udsSidePanel {
+  background: var(--surface);
+  padding: 16px;
+}
+
+.decoderCard {
+  background: #09182a;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  display: grid;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 10px;
+}
+
+.decoderCard span {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.seedKeyCard {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+
+.seedKeyCard label,
+.taraFormGrid label,
+.silControls label {
+  color: var(--muted);
+  display: grid;
+  font-size: 0.76rem;
+  gap: 7px;
+}
+
+.seedKeyCard input {
+  width: 100%;
+}
+
+.seedKeyCard .secondaryButton,
+.seedKeyCard .primaryButton {
+  margin-top: 10px;
+  width: 100%;
+}
+
+.calculatedKey {
+  color: var(--accent);
+  display: block;
+  margin-top: 12px;
+}
+
+.taraArchitecture {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 22px 0;
+}
+
+.architectureNode {
+  background: #102b40;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+  display: grid;
+  font-weight: 700;
+  gap: 5px;
+  padding: 14px 10px;
+  text-align: center;
+}
+
+.architectureNode small {
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-weight: 400;
+}
+
+.architectureLink {
+  background: var(--accent);
+  height: 2px;
+  width: 38px;
+}
+
+.taraFormGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.taraFormGrid select {
+  background: #09182a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 10px;
+}
+
+.riskScore {
+  align-items: center;
+  background: #10243a;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  display: flex;
+  gap: 14px;
+  margin: 18px 0;
+  padding: 14px;
+}
+
+.riskScore strong {
+  color: var(--accent);
+  font-size: 1.8rem;
+}
+
+.riskScore small {
+  color: var(--muted);
+}
+
+.risk-4,
+.risk-5 {
+  border-color: #b36b5f;
+}
+
+.risk-4 strong,
+.risk-5 strong {
+  color: #ff9a9a;
+}
+
+.controlsCard {
+  background: var(--surface);
+  margin-bottom: 16px;
+  padding: 16px;
+}
+
+.controlChoice {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  gap: 9px;
+  margin-top: 10px;
+}
+
+.reverseOutput {
+  height: 360px;
+}
+
+.evidenceBar,
+.silStatusGrid {
+  background: #10243a;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding: 13px;
+}
+
+.evidenceBar small {
+  color: var(--accent);
+  width: 100%;
+}
+
+.silStatusGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.silStatusGrid div {
+  display: grid;
+  gap: 6px;
+}
+
+.silStatusGrid span {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.statusOnline {
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+
+.statusRisk {
+  color: #ff9a9a;
+  font-size: 0.85rem;
+}
+
+.silGraph {
+  background: #050c14;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 14px 0;
+  padding: 14px;
+}
+
+.graphLegend {
+  color: var(--muted);
+  display: flex;
+  font-size: 0.72rem;
+  justify-content: space-between;
+}
+
+.silGraph svg {
+  height: auto;
+  margin-top: 8px;
+  width: 100%;
+}
+
+.graphAxis {
+  fill: none;
+  stroke: #284660;
+  stroke-width: 2;
+}
+
+.graphLine {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+.silGraph text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.silGraph > strong {
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+
+.silControls {
+  align-items: end;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+}
+
+.silControls input[type="range"] {
+  accent-color: var(--accent);
+  padding: 0;
+  width: 100%;
+}
+
+.labFlagPanel {
+  margin-bottom: 24px;
+  max-width: 900px;
+}
+
 .icsimWorkspace {
   display: grid;
   gap: 18px;
@@ -1557,6 +1936,15 @@ input {
   .icsimWorkspace {
     grid-template-columns: 1fr;
   }
+
+  .udsGrid,
+  .silControls {
+    grid-template-columns: 1fr;
+  }
+
+  .taraFormGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 @media (max-width: 600px) {
@@ -1575,6 +1963,27 @@ input {
 
   .terminalOutput {
     height: 420px;
+  }
+
+  .taraArchitecture {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .architectureLink {
+    height: 18px;
+    margin: 0 auto;
+    width: 2px;
+  }
+
+  .taraFormGrid,
+  .silStatusGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .udsCommand {
+    align-items: stretch;
+    flex-direction: column;
   }
 }
 
