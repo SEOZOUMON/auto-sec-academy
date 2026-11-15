@@ -30,10 +30,17 @@ Base.metadata.create_all(bind=engine)
 apply_local_compatibility_migrations()
 with SessionLocal() as db:
     seed_initial_content(db)
-    from app.seed import seed_badges, seed_commands, seed_labs, seed_learning_levels
+    from app.seed import (
+        seed_badges,
+        seed_commands,
+        seed_labs,
+        seed_learning_levels,
+        seed_level_content,
+    )
 
     seed_commands(db)
     seed_learning_levels(db)
+    seed_level_content(db)
     seed_labs(db)
     seed_badges(db)
 
