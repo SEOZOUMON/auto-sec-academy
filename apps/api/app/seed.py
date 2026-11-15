@@ -6,6 +6,7 @@ from app.models import (
     Module,
     ModuleLesson,
     ModuleQuiz,
+    Command,
     PathModule,
     QuizOption,
     QuizQuestion,
@@ -202,4 +203,65 @@ def seed_initial_content(db: Session) -> None:
                     )
                 ]
             )
+    db.commit()
+    seed_commands(db)
+
+
+def seed_commands(db: Session) -> None:
+    if db.scalar(select(Command).limit(1)):
+        return
+
+    commands = [
+        Command(
+            name="candump",
+            category="Observation",
+            syntax="candump <interface>",
+            description="Observe les trames d’un bus CAN dans un environnement autorisé.",
+            usage_example="candump vcan0",
+            risk_level="observation",
+            official_url="https://manpages.debian.org/testing/can-utils/candump.1.en.html",
+            is_published=True,
+        ),
+        Command(
+            name="cansend",
+            category="Simulation",
+            syntax="cansend <interface> <can_id>#<data>",
+            description="Injecte une trame dans un bus de test virtuel. À utiliser uniquement dans le laboratoire isolé.",
+            usage_example="cansend vcan0 123#DEADBEEF",
+            risk_level="simulation",
+            official_url="https://manpages.debian.org/testing/can-utils/cansend.1.en.html",
+            is_published=True,
+        ),
+        Command(
+            name="cangen",
+            category="Simulation",
+            syntax="cangen <interface>",
+            description="Génère des trames de test sur une interface CAN virtuelle.",
+            usage_example="cangen vcan0",
+            risk_level="simulation",
+            official_url="https://manpages.debian.org/testing/can-utils/cangen.1.en.html",
+            is_published=True,
+        ),
+        Command(
+            name="isotpsniffer",
+            category="Diagnostic",
+            syntax="isotpsniffer -s <source> -d <destination> <interface>",
+            description="Observe des échanges ISO-TP dans un scénario de diagnostic autorisé.",
+            usage_example="isotpsniffer -s 7e0 -d 7e8 vcan0",
+            risk_level="diagnostic",
+            official_url="https://github.com/linux-can/can-utils",
+            is_published=True,
+        ),
+        Command(
+            name="ip link",
+            category="Configuration",
+            syntax="ip link set <interface> up",
+            description="Configure l’état d’une interface réseau de test.",
+            usage_example="ip link set vcan0 up",
+            risk_level="configuration",
+            official_url="https://man7.org/linux/man-pages/man8/ip-link.8.html",
+            is_published=True,
+        ),
+    ]
+    db.add_all(commands)
     db.commit()

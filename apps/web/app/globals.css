@@ -270,6 +270,107 @@ input {
   padding-bottom: 40px;
 }
 
+.pageHeader {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 28px;
+  padding-bottom: 36px;
+}
+
+.commandToolbar {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.categoryFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filterButton,
+.filterActive {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 8px 13px;
+}
+
+.filterActive {
+  background: var(--accent-dark);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.commandGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.commandCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 22px;
+}
+
+.commandHeading {
+  align-items: flex-start;
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+}
+
+.commandHeading h2 {
+  font-size: 1.35rem;
+  margin-bottom: 10px;
+}
+
+.commandCard > p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.riskBadge {
+  background: var(--accent-dark);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.72rem;
+  padding: 6px 9px;
+  white-space: nowrap;
+}
+
+.codeBlock {
+  background: #07111f;
+  border-radius: 7px;
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 11px;
+}
+
+.codeBlock span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+
+.codeBlock code {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.documentationLink {
+  color: var(--accent);
+  display: inline-block;
+  font-size: 0.86rem;
+  margin-top: 18px;
+  text-decoration: none;
+}
+
 .lessonList {
   display: grid;
   gap: 14px;

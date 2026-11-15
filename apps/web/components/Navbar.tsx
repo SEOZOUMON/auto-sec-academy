@@ -23,6 +23,7 @@ export default function Navbar() {
         <Link className="brand" href="/">AUTOSEC<span>ACADEMY</span></Link>
         <div className="navLinks">
           <Link href="/">Parcours</Link>
+          <Link href="/commands">Commandes</Link>
           <Link href="/#about">À propos</Link>
           {name ? (
             <>

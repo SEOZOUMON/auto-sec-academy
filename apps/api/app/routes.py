@@ -6,6 +6,7 @@ from app.database import get_db
 from app.auth import create_access_token, hash_password, verify_password
 from app.models import (
     LearningPath,
+    Command,
     Module,
     ModuleQuiz,
     PathModule,
@@ -20,6 +21,7 @@ from app.schemas import (
     AuthRegister,
     AuthResponse,
     ModuleDetailResponse,
+    CommandResponse,
     QuizResponse,
     QuizResult,
     QuizSubmission,
@@ -97,6 +99,23 @@ def list_learning_paths(db: Session = Depends(get_db)) -> list[dict]:
         }
         for path in paths
     ]
+
+
+@router.get("/commands", response_model=list[CommandResponse])
+def list_commands(
+    category: str | None = None,
+    search: str | None = None,
+    db: Session = Depends(get_db),
+) -> list[Command]:
+    statement = select(Command).where(Command.is_published.is_(True)).order_by(Command.name)
+    if category:
+        statement = statement.where(Command.category == category)
+    if search:
+        pattern = f"%{search.strip()}%"
+        statement = statement.where(
+            Command.name.ilike(pattern) | Command.description.ilike(pattern)
+        )
+    return db.scalars(statement).all()
 
 
 @router.get("/modules/{module_id}", response_model=ModuleDetailResponse)
