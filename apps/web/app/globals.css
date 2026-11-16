@@ -1779,6 +1779,10 @@ input {
   padding: 14px 18px;
 }
 
+.icsimPanelHeader .terminalStop {
+  margin-left: auto;
+}
+
 .instrumentCluster {
   display: grid;
   gap: 14px;
@@ -1874,6 +1878,8 @@ input {
   color: var(--muted);
   font-size: 0.72rem;
   padding: 10px;
+  text-align: left;
+  width: 100%;
 }
 
 .door small {
@@ -1939,6 +1945,7 @@ input {
 }
 
 .controlGrid button:hover,
+.door:hover,
 .terminalHints button:hover,
 .terminalStop:hover {
   border-color: var(--accent);
@@ -1993,22 +2000,54 @@ input {
   font-family: "Courier New", monospace;
   min-width: 0;
   padding: 5px 0;
+  flex: 1;
+  min-width: 0;
+  pointer-events: auto;
+  caret-color: var(--accent);
 }
 
 .terminalForm input:focus {
-  outline: 0;
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
-.terminalHints {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+.terminalHelp {
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  margin: 0;
   padding: 12px 16px 16px;
 }
 
-.terminalHints button {
+.terminalHelp code {
+  color: var(--accent);
   font-family: "Courier New", monospace;
-  font-size: 0.65rem;
+}
+
+.icsimSteps {
+  background: #10243a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  grid-column: 1 / -1;
+  padding: 14px 16px;
+}
+
+.icsimSteps strong {
+  color: var(--accent);
+  width: 100%;
+}
+
+.icsimSteps span {
+  background: #09182a;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  padding: 7px 10px;
 }
 
 .labWorkspace {
