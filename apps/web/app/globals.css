@@ -1783,6 +1783,247 @@ input {
   margin-left: auto;
 }
 
+.icsimTabsHeader {
+  gap: 12px;
+}
+
+.icsimTabs {
+  display: flex;
+  gap: 6px;
+}
+
+.icsimTab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.7rem;
+  padding: 7px 9px;
+}
+
+.icsimTab.active,
+.icsimTab:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.icsimSubHeader {
+  font-size: 0.68rem;
+  padding-bottom: 10px;
+  padding-top: 10px;
+}
+
+.dbcEditor {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+
+.dbcToolbar,
+.dbcSignal,
+.secocActions,
+.otaActions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.dbcToolbar {
+  justify-content: space-between;
+}
+
+.dbcToolbar strong,
+.dbcDecode strong {
+  color: var(--accent);
+}
+
+.dbcForm {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.dbcForm label,
+.secocControls label {
+  color: var(--muted);
+  display: grid;
+  font-size: 0.68rem;
+  gap: 5px;
+}
+
+.dbcForm input,
+.dbcForm select,
+.secocControls input {
+  background: #07111f;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  min-width: 0;
+  padding: 7px;
+}
+
+.dbcSignalList,
+.dbcDecode {
+  background: #07111f;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.dbcSignal {
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.68rem;
+  padding-bottom: 8px;
+}
+
+.dbcSignal:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.dbcSignal code,
+.dbcDecode code,
+.secocRawFrame {
+  color: var(--accent);
+  font-family: "Courier New", monospace;
+}
+
+.dbcSignal span {
+  flex: 1;
+}
+
+.dbcDecode p {
+  color: var(--text);
+  font-family: "Courier New", monospace;
+  font-size: 0.76rem;
+  margin: 0;
+}
+
+.logImport {
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 0.72rem;
+  padding: 12px;
+}
+
+.logImport input {
+  display: block;
+  margin-top: 8px;
+}
+
+.bridgeStatus {
+  color: #ff9a9a;
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+.bridgeStatus.connected {
+  color: #74e6a3;
+}
+
+.secocOtaWorkspace {
+  display: grid;
+  gap: 18px;
+  grid-column: 1 / -1;
+  margin: 28px 0;
+}
+
+.secocMission {
+  background: #09182a;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+
+.secocMission h2 {
+  margin: 0;
+}
+
+.canfdFrame {
+  display: grid;
+  grid-template-columns: 3fr 1fr 1fr;
+}
+
+.canfdFrame > div {
+  background: #07111f;
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.canfdFrame strong {
+  color: var(--accent);
+  font-size: 0.72rem;
+}
+
+.canfdFrame span,
+.otaPackage span,
+.otaPackage small {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.canfdFrame code,
+.otaPackage pre {
+  color: #b7d9e2;
+  font-family: "Courier New", monospace;
+  font-size: 0.67rem;
+  overflow-wrap: anywhere;
+}
+
+.secocControls {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.secocRawFrame {
+  background: #050c14;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  padding: 10px;
+}
+
+.otaPackages {
+  display: grid;
+  gap: 10px;
+}
+
+.otaPackage {
+  background: #07111f;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.otaPackage > div:first-child {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.otaPackage pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.otaPackage.selected {
+  border-color: var(--accent);
+}
+
 .instrumentCluster {
   display: grid;
   gap: 14px;
@@ -2503,6 +2744,20 @@ input {
 }
 
 @media (max-width: 600px) {
+  .dbcForm,
+  .secocControls {
+    grid-template-columns: 1fr;
+  }
+
+  .canfdFrame {
+    grid-template-columns: 1fr;
+  }
+
+  .terminalHeaderActions {
+    align-items: flex-end;
+    flex-direction: column;
+  }
+
   .instrumentCluster {
     grid-template-columns: 1fr 1fr;
   }

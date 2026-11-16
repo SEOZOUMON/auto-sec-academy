@@ -19,6 +19,18 @@ type ScriptState = {
 type CleanupAction =
   | { type: "send"; id: string; data: string }
   | { type: "print"; text: string };
+type DbcSignal = {
+  name: string;
+  id: string;
+  startBit: number;
+  length: number;
+  endian: "@1+" | "@0+";
+  factor: number;
+  offset: number;
+  min: number;
+  max: number;
+  unit: string;
+};
 
 const snifferIds = ["102", "188", "19B", "244", "320", "410"];
 const doorNames = ["AV G", "AV D", "AR G", "AR D"];
@@ -115,6 +127,39 @@ function extractCleanupActions(code: string): CleanupAction[] {
   return actions.sort((left, right) => left.order - right.order).map(({ order: _order, ...action }) => action);
 }
 
+function parseCandumpLog(text: string): Frame[] {
+  return text.split(/\r?\n/).flatMap((line) => {
+    const compact = line.match(/(?:\(\S+\)\s+)?(?:\S+\s+)?([0-9A-Fa-f]+)#([0-9A-Fa-f]+)/);
+    if (compact) return [{ id: normalizeHex(compact[1]), data: compact[2].match(/.{1,2}/g)?.join(" ") ?? "", source: "import" }];
+    const spaced = line.match(/(?:\S+\s+)?([0-9A-Fa-f]+)\s+\[\d+\]\s+((?:[0-9A-Fa-f]{2}\s*)+)/);
+    if (spaced) return [{ id: normalizeHex(spaced[1]), data: spaced[2].trim().toUpperCase(), source: "import" }];
+    return [];
+  });
+}
+
+function extractRawBits(data: string, startBit: number, length: number, endian: DbcSignal["endian"]) {
+  const bytes = data.split(" ").map((byte) => Number.parseInt(byte, 16) || 0);
+  let value = 0;
+  if (endian === "@1+") {
+    for (let bit = 0; bit < length; bit += 1) value |= ((bytes[Math.floor((startBit + bit) / 8)] ?? 0) >> ((startBit + bit) % 8) & 1) << bit;
+  } else {
+    for (let bit = 0; bit < length; bit += 1) value = (value << 1) | ((bytes[Math.floor((startBit + bit) / 8)] ?? 0) >> (7 - ((startBit + bit) % 8)) & 1);
+  }
+  return value;
+}
+
+function dbcText(signals: DbcSignal[]) {
+  const messages = new Map<string, DbcSignal[]>();
+  signals.forEach((signal) => messages.set(signal.id, [...(messages.get(signal.id) ?? []), signal]));
+  const lines = ['VERSION ""', "", "NS_ :", "    NS_DESC_", "BS_:", "BU_: ECU_GATEWAY CLUSTER", ""];
+  messages.forEach((items, id) => {
+    const numericId = Number.parseInt(id, 16) || 0;
+    lines.push(`BO_ ${numericId} Msg_${id}: 8 ECU_GATEWAY`);
+    items.forEach((signal) => lines.push(` SG_ ${signal.name} : ${signal.startBit}|${signal.length}${signal.endian} (${signal.factor},${signal.offset}) [${signal.min}|${signal.max}] "${signal.unit}" CLUSTER`));
+  });
+  return `${lines.join("\n")}\n`;
+}
+
 export default function ICSimWorkspace({
   lab,
   onValidated,
@@ -150,6 +195,13 @@ export default function ICSimWorkspace({
   const [bashActive, setBashActive] = useState(false);
   const [progress, setProgress] = useState({ observed: false, injected: false, objective: false });
   const [validated, setValidated] = useState(false);
+  const [leftTab, setLeftTab] = useState<"cluster" | "dbc">("cluster");
+  const [dbcSignals, setDbcSignals] = useState<DbcSignal[]>([
+    { name: "VehicleSpeed", id: "244", startBit: 16, length: 16, endian: "@1+", factor: 0.01, offset: 0, min: 0, max: 240, unit: "km/h" },
+  ]);
+  const [dbcDraft, setDbcDraft] = useState<DbcSignal>({ name: "NewSignal", id: "188", startBit: 0, length: 8, endian: "@1+", factor: 1, offset: 0, min: 0, max: 255, unit: "" });
+  const [importedFile, setImportedFile] = useState("");
+  const [bridgeState, setBridgeState] = useState<"disconnected" | "connected">("disconnected");
   const inputRef = useRef<HTMLInputElement>(null);
   const terminalRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -158,6 +210,7 @@ export default function ICSimWorkspace({
   const scriptRef = useRef<ScriptState | null>(null);
   const validatedRef = useRef(false);
   const terminalSelectionRef = useRef<HTMLDivElement>(null);
+  const bridgeRef = useRef<WebSocket | null>(null);
   const lastAttack188Ref = useRef(0);
   const attackBlinkActiveRef = useRef(false);
 
@@ -262,12 +315,46 @@ export default function ICSimWorkspace({
     }
     applyFrame(frame.id, frame.data);
     recordFrame(frame, source === "student" || source === "replay" || source === "python", true);
+    if (bridgeRef.current?.readyState === WebSocket.OPEN && source !== "bridge" && source !== "import") {
+      bridgeRef.current.send(JSON.stringify({ id: frame.id, data: frame.data.replaceAll(" ", "") }));
+    }
     if (injection) {
       setProgress((current) => ({ ...current, injected: true }));
       checkObjective(frame.id, frame.data);
     }
     return frame;
   }, [applyFrame, checkObjective, recordFrame]);
+
+  const toggleBridge = () => {
+    if (bridgeRef.current) {
+      bridgeRef.current.close();
+      bridgeRef.current = null;
+      setBridgeState("disconnected");
+      append("Pont WebSocket déconnecté.");
+      return;
+    }
+    const socket = new WebSocket("ws://127.0.0.1:8765");
+    bridgeRef.current = socket;
+    socket.onopen = () => {
+      setBridgeState("connected");
+      append("Pont connecté à vcan0 local via WebSocket.");
+    };
+    socket.onmessage = (event) => {
+      try {
+        const frame = JSON.parse(event.data) as { id: string; data: string };
+        if (frame.id && frame.data) emit(frame.id, frame.data, "bridge", false);
+      } catch {
+        append("Pont WebSocket : message JSON ignoré.");
+      }
+    };
+    socket.onerror = () => append("Pont WebSocket indisponible : lancez scripts/vcan_bridge.py.");
+    socket.onclose = () => {
+      bridgeRef.current = null;
+      setBridgeState("disconnected");
+    };
+  };
+
+  useEffect(() => () => bridgeRef.current?.close(), []);
 
   const stopProcess = useCallback((showInterrupt = true) => {
     const activeScript = scriptRef.current;
@@ -512,12 +599,14 @@ export default function ICSimWorkspace({
       return;
     }
     if (verb === "canplayer") {
-      if (!/^canplayer\s+-I\s+candump\.log$/i.test(input) || !captureLog.length) {
-        append("canplayer: usage canplayer -I candump.log (journal vide ou syntaxe incorrecte)");
+      const requested = input.match(/^canplayer\s+-I\s+(\S+)$/i)?.[1];
+      const replay = requested && files[requested] ? parseCandumpLog(files[requested]) : requested === "candump.log" ? captureLog : [];
+      if (!requested || !replay.length) {
+        append("canplayer: usage canplayer -I <fichier.log> (journal vide ou syntaxe incorrecte)");
         return;
       }
-      captureLog.forEach((frame) => emit(frame.id, frame.data.replaceAll(" ", ""), "replay", true));
-      append(`Replay de ${captureLog.length} trames depuis candump.log sur vcan0.`);
+      replay.forEach((frame) => emit(frame.id, frame.data.replaceAll(" ", ""), "replay", true));
+      append(`Replay de ${replay.length} trames depuis ${requested} sur vcan0.`);
       return;
     }
     if (verb === "cansend") {
@@ -596,6 +685,43 @@ export default function ICSimWorkspace({
     append("✓ Logs copiés dans le presse-papiers.");
   };
 
+  const exportDbc = () => {
+    const blob = new Blob([dbcText(dbcSignals)], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "autosec-signals.dbc";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importLog = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const content = await file.text();
+    const imported = parseCandumpLog(content);
+    setFiles((current) => ({ ...current, [file.name]: content }));
+    setImportedFile(file.name);
+    imported.forEach((frame) => {
+      applyFrame(frame.id, frame.data);
+      recordFrame(frame, false, false);
+    });
+    append(`[import] ${file.name}: ${imported.length} trames chargées. Utilisez cat ${file.name} ou canplayer -I ${file.name}.`);
+    event.target.value = "";
+  };
+
+  const addDbcSignal = () => {
+    if (!dbcDraft.name.trim() || dbcDraft.startBit < 0 || dbcDraft.startBit > 63 || dbcDraft.length < 1 || dbcDraft.length > 32) return;
+    setDbcSignals((current) => [...current, { ...dbcDraft, name: dbcDraft.name.trim(), id: normalizeHex(dbcDraft.id) }]);
+  };
+
+  const decodedSignals = dbcSignals.map((signal) => {
+    const frame = [...captureLog].reverse().find((item) => item.id === normalizeHex(signal.id));
+    if (!frame) return { signal, value: null };
+    const raw = extractRawBits(frame.data, signal.startBit, signal.length, signal.endian);
+    return { signal, value: Math.min(signal.max, Math.max(signal.min, raw * signal.factor + signal.offset)) };
+  });
+
   const steps = useMemo(() => {
     const objective = lab.scenarioType === "icsim_recon"
       ? "Déverrouiller les 4 portes"
@@ -612,8 +738,16 @@ export default function ICSimWorkspace({
   return (
     <section className="icsimWorkspace">
       <div className="icsimPanel dashboardPanel">
-        <div className="icsimPanelHeader">
-          <span>ICSim · COMBINÉ VIRTUEL</span><span className="liveDot">● vcan0</span>
+        <div className="icsimPanelHeader icsimTabsHeader">
+          <div className="icsimTabs">
+            <button className={leftTab === "cluster" ? "icsimTab active" : "icsimTab"} onClick={() => setLeftTab("cluster")} type="button">Combiné Virtuel</button>
+            <button className={leftTab === "dbc" ? "icsimTab active" : "icsimTab"} onClick={() => setLeftTab("dbc")} type="button">Éditeur DBC &amp; Logs</button>
+          </div>
+          <span className="liveDot">● vcan0</span>
+        </div>
+        {leftTab === "cluster" ? <>
+        <div className="icsimPanelHeader icsimSubHeader">
+          <span>ICSim · COMBINÉ VIRTUEL</span>
           <button className="terminalStop" onClick={resetVehicle} type="button">Réinitialiser l’ECU / Véhicule</button>
         </div>
         <div className="instrumentCluster">
@@ -632,11 +766,34 @@ export default function ICSimWorkspace({
           <button onClick={() => runDriver("hazard")} type="button">⚠ Feux de détresse</button><button onClick={() => runDriver("stopBlink")} type="button">■ Arrêter clignotants</button>
           <button onClick={() => runDriver("lockAll")} type="button">🔒 Tout verrouiller</button><button onClick={() => runDriver("unlockAll")} type="button">🔓 Tout déverrouiller</button>
         </div></div>
+        </> : <div className="dbcEditor">
+          <div className="dbcToolbar">
+            <strong>Définitions de signaux CAN</strong>
+            <button className="secondaryButton" onClick={exportDbc} type="button">Exporter fichier .dbc</button>
+          </div>
+          <div className="dbcForm">
+            {(["name", "id", "startBit", "length", "factor", "offset", "min", "max", "unit"] as const).map((field) => (
+              <label key={field}>{field === "id" ? "Arbitration ID" : field}
+                <input value={dbcDraft[field]} onChange={(event) => setDbcDraft((current) => ({ ...current, [field]: ["startBit", "length"].includes(field) ? Number(event.target.value) : ["factor", "offset", "min", "max"].includes(field) ? Number(event.target.value) : event.target.value }))} />
+              </label>
+            ))}
+            <label>Endianness<select value={dbcDraft.endian} onChange={(event) => setDbcDraft((current) => ({ ...current, endian: event.target.value as DbcSignal["endian"] }))}><option value="@1+">@1+ Little-Endian</option><option value="@0+">@0+ Big-Endian</option></select></label>
+            <button className="primaryButton" onClick={addDbcSignal} type="button">Ajouter le signal</button>
+          </div>
+          <div className="dbcSignalList">{dbcSignals.map((signal, index) => <div className="dbcSignal" key={`${signal.name}-${index}`}><code>{signal.name}</code><span>0x{signal.id} · {signal.startBit}|{signal.length}{signal.endian} · ({signal.factor},{signal.offset}) · {signal.unit || "sans unité"}</span><button className="terminalStop" onClick={() => setDbcSignals((current) => current.filter((_, itemIndex) => itemIndex !== index))} type="button">Retirer</button></div>)}</div>
+          <div className="dbcDecode"><strong>Aperçu de décodage temps réel</strong>{decodedSignals.map(({ signal, value }) => <p key={signal.name}><code>{signal.name}</code> = {value === null ? "— aucune trame" : `${value.toFixed(2)} ${signal.unit}`}</p>)}</div>
+          <label className="logImport">Importer candump.log
+            <input accept=".log,.txt,.asc" onChange={(event) => void importLog(event)} type="file" />
+          </label>
+          {importedFile && <p className="terminalHelp">Capture virtuelle disponible : <code>{importedFile}</code></p>}
+        </div>}
       </div>
       <div className="icsimPanel terminalPanel" onMouseDown={handleTerminalMouseDown}>
         <div className="icsimPanelHeader terminalHeader">
           <span>TERMINAL LINUX EMBARQUÉ</span>
           <div className="terminalHeaderActions">
+            <button className="terminalCopy" onClick={toggleBridge} type="button">{bridgeState === "connected" ? "Déconnecter" : "Pont Kali vcan0 (WS)"}</button>
+            <span className={bridgeState === "connected" ? "bridgeStatus connected" : "bridgeStatus"}>{bridgeState === "connected" ? "Connecté à vcan0 local" : "Déconnecté"}</span>
             <button className="terminalCopy" onClick={() => openEditor()} type="button">Éditeur Python</button>
             <button className="terminalCopy" onClick={() => void copyLogs()} type="button">Copier logs</button>
             <button className="terminalStop" onClick={() => stopProcess()} type="button">■ Stop</button>
