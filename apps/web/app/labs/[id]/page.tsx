@@ -7,6 +7,7 @@ import UDSWorkspace from "../../../components/labs/UDSWorkspace";
 import TARAWorkspace from "../../../components/labs/TARAWorkspace";
 import ReverseWorkspace from "../../../components/labs/ReverseWorkspace";
 import SilHilWorkspace from "../../../components/labs/SilHilWorkspace";
+import SecOcOtaWorkspace from "../../../components/labs/SecOcOtaWorkspace";
 import { getLab, labs } from "../../../data/labs";
 import { hasValidatedFlag, saveValidatedFlag, syncLabFlag } from "../../../lib/storage";
 
@@ -53,7 +54,9 @@ export default function LabPage({ params }: { params: Promise<{ id: string }> })
         ? <TARAWorkspace lab={currentLab} onValidated={markValidated} />
         : currentLab.engine === "reverse"
           ? <ReverseWorkspace lab={currentLab} onValidated={markValidated} />
-          : <SilHilWorkspace lab={currentLab} onValidated={markValidated} />;
+          : currentLab.engine === "sil_hil"
+            ? <SilHilWorkspace lab={currentLab} onValidated={markValidated} />
+            : <SecOcOtaWorkspace lab={currentLab} onValidated={markValidated} />;
 
   return (
     <main className="container labPage">

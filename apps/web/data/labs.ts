@@ -5,7 +5,7 @@ export type LabCategory =
   | "GRC & TARA"
   | "Reverse Engineering"
   | "Validation SIL/HIL";
-export type LabEngine = "icsim" | "uds" | "tara" | "reverse" | "sil_hil";
+export type LabEngine = "icsim" | "uds" | "tara" | "reverse" | "sil_hil" | "secoc_ota";
 
 export type LabDefinition = {
   id: number;
@@ -161,6 +161,23 @@ export const labs: LabDefinition[] = [
     points: 350,
     recommendedCommands: ["candump vcan0,0B0:7FF", "canbusload vcan0@500000", "candump -l vcan0"],
     hints: ["La trame 0x0B0 devrait arriver toutes les 10 ms.", "Lance l’injection avant de modifier les seuils IDS.", "Une fenêtre Δt de 10 ms ou moins et une plausibilité de 5° ou moins doivent bloquer l’attaque."],
+  },
+  {
+    id: 9,
+    slug: "canfd-secoc-ota",
+    title: "Audit CAN-FD, AUTOSAR SecOC & Mises à jour OTA (UNECE R156)",
+    description: "Analyse une trame CAN-FD authentifiée et un lot de paquets OTA afin de détecter les rejeux, altérations et downgrades.",
+    objectives: "Recalculer un CMAC pédagogique avec la fraîcheur courante, rejeter les paquets vulnérables et approuver la mise à jour signée.",
+    difficulty: "Expert",
+    estimatedMinutes: 75,
+    scenarioType: "secoc_ota",
+    category: "Validation SIL/HIL",
+    engine: "secoc_ota",
+    flag: "FLAG{secoc_cmac_ota_verified}",
+    flagLabel: "SecOC et OTA vérifiés",
+    points: 400,
+    recommendedCommands: ["candump vcan0,0B0:7FF", "candump -l vcan0", "sha256sum ecu_gateway_v3.4_signed.pkg"],
+    hints: ["Un ancien Freshness Value ne peut pas authentifier un rejeu, même si le payload est identique.", "Compare l’empreinte et la version avant de faire confiance à une signature affichée.", "La trame valide utilise la FV courante et le paquet 3.4 signé ; les versions modifiée et rétrogradée doivent être rejetées."],
   },
 ];
 
