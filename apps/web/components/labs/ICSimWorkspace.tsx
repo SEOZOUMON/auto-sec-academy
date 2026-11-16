@@ -9,6 +9,7 @@ import type { LabDefinition } from "../../data/labs";
 
 type Frame = { id: string; data: string; source: string };
 type DoorState = [boolean, boolean, boolean, boolean];
+const snifferIds = ["102", "188", "19B", "244", "320", "410"];
 
 const backgroundFrames: Frame[] = [
   { id: "102", data: "18 00 00 00 00 00 00 00", source: "powertrain" },
@@ -46,6 +47,10 @@ export default function ICSimWorkspace({
   ]);
   const [running, setRunning] = useState(false);
   const [sniffer, setSniffer] = useState(false);
+  const [captureLog, setCaptureLog] = useState<Frame[]>([]);
+  const [filterId, setFilterId] = useState<string | null>(null);
+  const [snifferRows, setSnifferRows] = useState<Record<string, string>>({});
+  const [highlightedBytes, setHighlightedBytes] = useState<Record<string, number[]>>({});
   const [changedIds, setChangedIds] = useState<string[]>([]);
   const terminalRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -61,6 +66,8 @@ export default function ICSimWorkspace({
           ? { id: "000", data: "FF FF FF FF FF FF FF FF", source: "flood" }
           : backgroundFrames[Math.floor(Math.random() * backgroundFrames.length)];
         setFrames((current) => [...current.slice(-70), frame]);
+        setCaptureLog((current) => [...current.slice(-199), frame]);
+        setSnifferRows((current) => ({ ...current, [frame.id]: frame.data }));
       }, 520);
     } else if (timerRef.current) {
       window.clearInterval(timerRef.current);
@@ -78,9 +85,26 @@ export default function ICSimWorkspace({
   const emit = useCallback((id: string, data: string, source = "student") => {
     const frame = { id: normalizeHex(id), data: data.toUpperCase().match(/.{1,2}/g)?.join(" ") ?? data, source };
     setFrames((current) => [...current.slice(-70), frame]);
+    setCaptureLog((current) => [...current.slice(-199), frame]);
     setChangedIds((current) => [...new Set([...current, frame.id])]);
+    const previous = snifferRows[frame.id]?.split(" ") ?? [];
+    const currentBytes = frame.data.split(" ");
+    const changed = currentBytes.flatMap((byte, index) => byte !== previous[index] ? [index] : []);
+    setSnifferRows((current) => ({ ...current, [frame.id]: frame.data }));
+    setHighlightedBytes((current) => ({ ...current, [frame.id]: changed }));
+    window.setTimeout(() => setHighlightedBytes((current) => ({ ...current, [frame.id]: [] })), 2000);
     return frame;
-  }, []);
+  }, [snifferRows]);
+
+  const resetVehicle = useCallback(() => {
+    setSpeed(0);
+    setRpm(850);
+    setBlink(null);
+    setDoors([true, true, true, true]);
+    setDos(false);
+    setFilterId(null);
+    append("ECU reset : vitesse 0, portes verrouillées, alerte DoS effacée.");
+  }, [append]);
 
   const validate = useCallback(() => {
     saveValidatedFlag(lab.flag);
@@ -137,13 +161,32 @@ export default function ICSimWorkspace({
     if (verb === "candump") {
       setRunning(true);
       setSniffer(false);
+      const filter = input.match(/vcan0,([0-9A-Fa-f]+):7FF/i);
+      setFilterId(filter ? normalizeHex(filter[1]) : null);
+      if (input.includes("-l")) {
+        setCaptureLog([]);
+        append("Capture avec journalisation active : candump.log");
+      }
       append("Capture active sur vcan0. Utilise « stop » pour arrêter.");
       return;
     }
     if (verb === "cansniffer") {
       setRunning(true);
       setSniffer(true);
+      setFilterId(null);
       append("cansniffer actif · les octets modifiés sont signalés par ●.");
+      return;
+    }
+    if (verb === "canplayer") {
+      if (!captureLog.length) {
+        append("canplayer: candump.log est vide.");
+        return;
+      }
+      captureLog.forEach((frame) => {
+        emit(frame.id, frame.data.replaceAll(" ", ""), "replay");
+        applyFrame(frame.id, frame.data);
+      });
+      append(`Replay de ${captureLog.length} trames depuis candump.log sur vcan0.`);
       return;
     }
     if (verb === "cansend") {
@@ -193,7 +236,7 @@ export default function ICSimWorkspace({
   return (
     <section className="icsimWorkspace">
       <div className="icsimPanel dashboardPanel">
-        <div className="icsimPanelHeader"><span>ICSim · COMBINÉ VIRTUEL</span><span className="liveDot">● vcan0</span></div>
+        <div className="icsimPanelHeader"><span>ICSim · COMBINÉ VIRTUEL</span><span className="liveDot">● vcan0</span><button className="terminalStop" onClick={resetVehicle} type="button">Réinitialiser l’ECU / Véhicule</button></div>
         <div className="instrumentCluster">
           <div className="gauge speedGauge"><span className="gaugeLabel">VITESSE</span><strong>{speed}</strong><small>km/h</small><div className="gaugeArc" /></div>
           <div className="gauge rpmGauge"><span className="gaugeLabel">RPM</span><strong>{Math.round(rpm / 100) / 10}k</strong><small>tr/min</small><div className="gaugeArc" /></div>
@@ -218,9 +261,18 @@ export default function ICSimWorkspace({
         <div className="icsimPanelHeader"><span>TERMINAL LINUX EMBARQUÉ</span><button className="terminalStop" onClick={() => { setRunning(false); setSniffer(false); }} type="button">■ Stop</button></div>
         <div className="terminalOutput" ref={terminalRef}>
           {terminal.map((line, index) => <div key={`${line}-${index}`}>{line}</div>)}
-          {running && visibleFrames.map((frame, index) => (
+          {running && sniffer ? (
+            <div className="snifferTable">
+              <div className="snifferHeader"><span>ID</span><span>DATA</span><span>CHANGEMENTS</span></div>
+              {snifferIds.map((id) => {
+                const data = snifferRows[id] ?? "-- -- -- -- -- -- -- --";
+                const changed = highlightedBytes[id] ?? [];
+                return <div className="snifferRow" key={id}><strong>{id}</strong><code>{data.split(" ").map((byte, index) => <span className={changed.includes(index) ? "byteChanged" : ""} key={`${id}-${index}`}>{byte} </span>)}</code><small>{changed.length ? `● ${changed.map((index) => `octet ${index}`).join(", ")}` : "—"}</small></div>;
+              })}
+            </div>
+          ) : running && visibleFrames.filter((frame) => !filterId || frame.id === filterId).map((frame, index) => (
             <div className={changedIds.includes(frame.id) ? "terminalFrame changedFrame" : "terminalFrame"} key={`${frame.id}-${index}`}>
-              {sniffer ? `${frame.id}  ${frame.data}  ${frame.source === "student" ? "● CHANGED" : ""}` : frameText(frame)}
+              {frameText(frame)}
             </div>
           ))}
         </div>

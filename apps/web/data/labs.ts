@@ -22,6 +22,7 @@ export type LabDefinition = {
   flagLabel: string;
   points: number;
   recommendedCommands: string[];
+  hints: string[];
 };
 
 export const labs: LabDefinition[] = [
@@ -39,7 +40,8 @@ export const labs: LabDefinition[] = [
     flag: "FLAG{icsim_recon_unlock}",
     flagLabel: "Déverrouillage des portes",
     points: 100,
-    recommendedCommands: ["ip link show vcan0", "candump vcan0", "cansniffer -c vcan0", "cansend vcan0 19B#0000000F"],
+    recommendedCommands: ["ip link show vcan0", "candump vcan0", "cansniffer -c vcan0", "candump -l vcan0", "canplayer -I candump.log"],
+    hints: ["Observe le trafic pendant une action connue du conducteur.", "Compare les octets qui changent entre les IDs 188 et 19B.", "Le déverrouillage utilise l’ID 19B et un payload commençant par 0000000F."],
   },
   {
     id: 2,
@@ -55,7 +57,8 @@ export const labs: LabDefinition[] = [
     flag: "FLAG{icsim_speed_spoof_180}",
     flagLabel: "Vitesse spoofée supérieure à 180 km/h",
     points: 150,
-    recommendedCommands: ["candump vcan0,244:7FF", "cansniffer -c vcan0", "cansend vcan0 244#00004650"],
+    recommendedCommands: ["candump vcan0,244:7FF", "cansniffer -c vcan0", "candump -l vcan0", "canplayer -I candump.log"],
+    hints: ["Filtre le bus sur un seul Arbitration ID et compare plusieurs vitesses.", "Le compteur encode la vitesse dans deux octets de la trame 244.", "Une valeur hexadécimale correspondant à plus de 180 km/h doit être rejouée dans le lab."],
   },
   {
     id: 3,
@@ -71,7 +74,8 @@ export const labs: LabDefinition[] = [
     flag: "FLAG{icsim_can_flood_000}",
     flagLabel: "Saturation CAN détectée",
     points: 175,
-    recommendedCommands: ["candump vcan0", "cansend vcan0 000#FFFFFFFFFFFFFFFF"],
+    recommendedCommands: ["candump vcan0", "canbusload vcan0@500000", "candump -l vcan0"],
+    hints: ["Mesure d’abord la charge nominale du bus.", "En CAN, un ID numérique faible gagne l’arbitrage.", "Observe l’effet d’une saturation par l’ID 000 dans le simulateur, sans l’essayer sur un véhicule réel."],
   },
   {
     id: 4,
@@ -87,7 +91,8 @@ export const labs: LabDefinition[] = [
     flag: "FLAG{uds_extended_session}",
     flagLabel: "Session UDS étendue",
     points: 200,
-    recommendedCommands: ["candump vcan0,7E0:7FF", "cansend vcan0 7E0#0210030000000000"],
+    recommendedCommands: ["candump vcan0,7E0:7FF", "isotpdump -s 7E0 -d 7E8 vcan0", "candump -l vcan0"],
+    hints: ["Les requêtes du testeur utilisent 7E0 et les réponses ECU 7E8.", "Le service 10 avec le sous-service 03 ouvre la session étendue.", "Vérifie la réponse positive 50 03 après avoir observé les octets ISO-TP."],
   },
   {
     id: 5,
@@ -103,7 +108,8 @@ export const labs: LabDefinition[] = [
     flag: "FLAG{uds_security_access_a55a}",
     flagLabel: "SecurityAccess ECU déverrouillé",
     points: 225,
-    recommendedCommands: ["cansend vcan0 7E0#0210030000000000", "cansend vcan0 7E0#0322F19000000000", "cansend vcan0 7E0#0227010000000000"],
+    recommendedCommands: ["candump vcan0,7E0:7FF", "isotpdump -s 7E0 -d 7E8 vcan0", "candump -l vcan0"],
+    hints: ["Une session étendue est nécessaire avant SecurityAccess.", "27 01 demande un seed ; 27 02 présente ensuite la clé calculée.", "La clé pédagogique est obtenue par XOR du seed 16 bits avec A55A."],
   },
   {
     id: 6,
@@ -119,7 +125,8 @@ export const labs: LabDefinition[] = [
     flag: "FLAG{tara_gateway_secoc_ids}",
     flagLabel: "TARA et contre-mesures validées",
     points: 250,
-    recommendedCommands: ["STRIDE", "TARA", "AUTOSAR SecOC", "IDS CAN"],
+    recommendedCommands: ["ip link show vcan0", "candump vcan0", "canbusload vcan0@500000"],
+    hints: ["Commence par identifier l’actif et son impact safety ou opérationnel.", "Une menace crédible doit être reliée à une voie d’attaque et à une faisabilité.", "Sélectionne des contrôles qui apportent authenticité, filtrage, détection et confiance firmware."],
   },
   {
     id: 7,
@@ -135,7 +142,8 @@ export const labs: LabDefinition[] = [
     flag: "FLAG{ecu_uart_aes_deadbeef}",
     flagLabel: "Firmware ECU analysé",
     points: 300,
-    recommendedCommands: ["file ecu_brake_v2.bin", "binwalk ecu_brake_v2.bin", "strings -a ecu_brake_v2.bin", "arm-none-eabi-objdump -d ecu_brake_v2.bin", "hexdump -C ecu_brake_v2.bin"],
+    recommendedCommands: ["file ecu_brake_v2.bin", "binwalk ecu_brake_v2.bin", "strings -a ecu_brake_v2.bin", "readelf -S ecu_brake_v2.bin", "xxd -s 0x30000 -l 64 ecu_brake_v2.bin"],
+    hints: ["Cartographie d’abord les sections et signatures avant de chercher un secret.", "Les chaînes UART et les offsets .rodata donnent deux pistes indépendantes.", "La clé attendue est une séquence hexadécimale de 8 caractères dans la zone 0x30000."],
   },
   {
     id: 8,
@@ -151,7 +159,8 @@ export const labs: LabDefinition[] = [
     flag: "FLAG{sil_hil_temporal_ids_safe}",
     flagLabel: "Attaque neutralisée en SIL/HIL",
     points: 350,
-    recommendedCommands: ["python ids_parser.py --dt 10", "SocketCAN 0x0B0", "Renode RTOS", "ISO 26262"],
+    recommendedCommands: ["candump vcan0,0B0:7FF", "canbusload vcan0@500000", "candump -l vcan0"],
+    hints: ["La trame 0x0B0 devrait arriver toutes les 10 ms.", "Lance l’injection avant de modifier les seuils IDS.", "Une fenêtre Δt de 10 ms ou moins et une plausibilité de 5° ou moins doivent bloquer l’attaque."],
   },
 ];
 

@@ -65,6 +65,17 @@ export default function LabPage({ params }: { params: Promise<{ id: string }> })
         {validated && <span className="validatedBadge">✓ Flag déjà validé localement</span>}
       </header>
       {workspace}
+      <details className="labHints">
+        <summary>Indices progressifs (1/3, 2/3, 3/3)</summary>
+        <div className="hintList">
+          {currentLab.hints.map((hint, index) => (
+            <details className="hintItem" key={hint}>
+              <summary>Indice {index + 1}/3</summary>
+              <p>{hint}</p>
+            </details>
+          ))}
+        </div>
+      </details>
       <section className="flagPanel labFlagPanel">
         <p className="level">VALIDATION FINALE</p>
         <h2>Soumettre le Flag</h2>

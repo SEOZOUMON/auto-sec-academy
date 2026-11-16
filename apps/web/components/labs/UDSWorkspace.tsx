@@ -13,40 +13,63 @@ export default function UDSWorkspace({
   onValidated: () => void;
 }) {
   const [history, setHistory] = useState<Exchange[]>([]);
-  const [seed, setSeed] = useState("1234");
+  const [session, setSession] = useState<"default" | "extended">("default");
+  const [seed, setSeed] = useState("");
   const [key, setKey] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [command, setCommand] = useState("");
 
   function send(raw: string) {
-    const clean = raw.replace(/[^0-9A-F]/gi, "").toUpperCase();
+    const clean = raw.split("#").pop()?.replace(/[^0-9A-F]/gi, "").toUpperCase() ?? "";
     let response = "7F 00 12";
     let meaning = "Service non reconnu";
     if (clean.includes("1003")) {
       response = "50 03 00 32 00 00";
       meaning = "Session Diagnostic étendue active";
+      setSession("extended");
+      if (lab.scenarioType === "uds_diag") {
+        setUnlocked(true);
+        onValidated();
+      }
     } else if (clean.includes("22F190")) {
       response = "62 F1 90 57 56 41 55 54 4F 53 45 43";
       meaning = "VIN simulé : VWAUTOSEC";
     } else if (clean.includes("2701")) {
-      response = `67 01 ${seed.slice(0, 4).match(/.{1,2}/g)?.join(" ") ?? "12 34"}`;
-      meaning = "Seed ECU reçu";
+      if (session !== "extended") {
+        response = "7F 27 7F";
+        meaning = "ServiceNotSupportedInActiveSession · active d’abord 10 03";
+      } else {
+        const nextSeed = Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0").toUpperCase();
+        setSeed(nextSeed);
+        setKey("");
+        response = `67 01 ${nextSeed.match(/.{1,2}/g)?.join(" ")}`;
+        meaning = "Seed ECU aléatoire reçu";
+      }
     } else if (clean.includes("2702")) {
-      const expected = (Number.parseInt(seed, 16) ^ 0xA55A).toString(16).padStart(4, "0").toUpperCase();
-      if (clean.endsWith(expected)) {
+      if (session !== "extended") {
+        response = "7F 27 7F";
+        meaning = "ServiceNotSupportedInActiveSession · active d’abord 10 03";
+      } else if (!seed) {
+        response = "7F 27 24";
+        meaning = "RequestSequenceError · demande d’abord 27 01";
+      } else {
+        const expected = (Number.parseInt(seed, 16) ^ 0xA55A).toString(16).padStart(4, "0").toUpperCase();
+        if (clean.endsWith(expected)) {
         response = "67 02";
         meaning = "SecurityAccess accepté";
         setUnlocked(true);
         onValidated();
-      } else {
-        response = "7F 27 35";
-        meaning = "Invalid Key";
+        } else {
+          response = "7F 27 35";
+          meaning = "Invalid Key";
+        }
       }
     }
     setHistory((current) => [...current, { request: clean.match(/.{1,2}/g)?.join(" ") ?? clean, response, meaning }]);
   }
 
   function calculateKey() {
+    if (!/^[0-9A-Fa-f]{4}$/.test(seed)) return;
     const calculated = (Number.parseInt(seed, 16) ^ 0xA55A).toString(16).padStart(4, "0").toUpperCase();
     setKey(calculated);
   }
@@ -89,10 +112,11 @@ export default function UDSWorkspace({
           <div className="decoderCard"><strong>NRC</strong><span><code>7F 27 33</code> · Security Access Denied</span></div>
           <div className="seedKeyCard">
             <p className="level">CALCULATEUR SEED → KEY</p>
-            <label>Seed hex<input value={seed} onChange={(event) => setSeed(event.target.value.replace(/[^0-9a-f]/gi, "").slice(0, 4))} /></label>
+            <p className="sessionBadge">Session ECU : <strong>{session === "extended" ? "Extended (03)" : "Default"}</strong></p>
+            <label>Seed hex<input value={seed} onChange={(event) => setSeed(event.target.value.replace(/[^0-9a-f]/gi, "").slice(0, 4).toUpperCase())} placeholder="ex. 4B92" /></label>
             <button className="secondaryButton" onClick={calculateKey} type="button">Calculer Key = Seed XOR A55A</button>
             {key && <code className="calculatedKey">Key : {key}</code>}
-            {key && <button className="primaryButton" onClick={() => send(`7E0#022702${key}`)} type="button">Déverrouiller 27 02</button>}
+            <p className="drawerSummary">Envoie toi-même : <code>7E0#042702{key || "KEY"}</code></p>
           </div>
           <p className={unlocked ? "feedback success" : "feedback"}>{unlocked ? `ECU déverrouillé · ${lab.flagLabel}` : "Objectif : session étendue, VIN, Seed puis clé correcte."}</p>
         </div>
