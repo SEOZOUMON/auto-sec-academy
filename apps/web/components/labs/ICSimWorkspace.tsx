@@ -809,6 +809,18 @@ export default function ICSimWorkspace({
       if (existing < 0) return [...current, signal];
       return current.map((item, index) => index === existing ? signal : item);
     });
+    setDbcDraft({
+      name: "VitesseVehicule",
+      id: "0x244",
+      startBit: 16,
+      length: 16,
+      endian: "@0+",
+      factor: 0.01,
+      offset: 0,
+      min: 0,
+      max: 250,
+      unit: "km/h",
+    });
     return [signal];
   };
 
@@ -890,13 +902,20 @@ export default function ICSimWorkspace({
           <div className="dbcDecode"><strong>Aperçu de décodage temps réel</strong>{decodedSignals.map(({ signal, value }, index) => <p key={`${signal.id}-${signal.name}-${index}`}><code>{signal.name}</code> = {value === null ? "— aucune trame" : `${value.toFixed(2)} ${signal.unit}`}</p>)}</div>
           <div className="dbcBitMatrix">
             <strong>Matrice de la dernière trame · ID {normalizeHex(dbcDraft.id)}</strong>
-            <div className="dbcByteHeaders">{Array.from({ length: 8 }, (_, index) => <span key={index}>Octet {index}</span>)}</div>
-            <div className="dbcBits">{Array.from({ length: 64 }, (_, bit) => {
-              const byteIndex = Math.floor(bit / 8);
-              const bitIndex = bit % 8;
-              const covered = signalCoversBit(bit, dbcDraft);
-              return <span className={covered ? "dbcBit covered" : "dbcBit"} key={bit}>{selectedBytes[byteIndex] === undefined ? "·" : ((selectedBytes[byteIndex] >> (7 - bitIndex)) & 1)}</span>;
-            })}</div>
+            <div className="dbcByteHeaders"><span aria-hidden="true" />{Array.from({ length: 8 }, (_, index) => <span key={index}>Octet {index}</span>)}</div>
+            <div className="dbcBitGrid">
+              {Array.from({ length: 8 }, (_, rowIndex) => (
+                <div className="dbcBitRow" key={`row-${rowIndex}`}>
+                  <span className="dbcBitLabel">Bit {7 - rowIndex}</span>
+                  {Array.from({ length: 8 }, (_, octetIndex) => {
+                    const bitIndex = octetIndex * 8 + (7 - rowIndex);
+                    const covered = signalCoversBit(bitIndex, dbcDraft);
+                    const value = (selectedBytes[octetIndex] ?? 0) >> (7 - rowIndex) & 1;
+                    return <span className={covered ? "dbcBit covered" : "dbcBit"} key={`bit-${bitIndex}`}>{value}</span>;
+                  })}
+                </div>
+              ))}
+            </div>
             <small>Bits couverts par le signal : {dbcDraft.startBit} à {dbcDraft.startBit + dbcDraft.length - 1} · valeur brute et physique affichées ci-dessus.</small>
           </div>
           <label className="logImport">Importer candump.log
