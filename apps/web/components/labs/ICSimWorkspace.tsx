@@ -6,13 +6,58 @@ import type { LabDefinition } from "../../data/labs";
 
 type Frame = { id: string; data: string; source: string };
 type DoorState = [boolean, boolean, boolean, boolean];
+type BlinkState = "left" | "right" | "hazard" | null;
+type CaptureMode = "candump" | "sniffer" | null;
+type ScriptState = {
+  name: string;
+  code: string;
+  reader: boolean;
+  sender: boolean;
+  remaining: number | null;
+  count: number;
+};
 
 const snifferIds = ["102", "188", "19B", "244", "320", "410"];
+const doorNames = ["AV G", "AV D", "AR G", "AR D"];
 const backgroundFrames: Frame[] = [
   { id: "102", data: "18 00 00 00 00 00 00 00", source: "powertrain" },
   { id: "320", data: "2F 80 10 00 00 00 00 00", source: "body" },
   { id: "410", data: "04 1A 00 7C 00 00 00 00", source: "gateway" },
 ];
+
+const initialFiles: Record<string, string> = {
+  "monitor_can.py": `import can
+
+bus = can.interface.Bus(channel="vcan0", interface="socketcan")
+last_id = None
+for msg in bus:
+    if msg.arbitration_id != last_id:
+        print(f"[MONITOR] ID changed: 0x{msg.arbitration_id:03X} {msg.data.hex(" ")}")
+        last_id = msg.arbitration_id`,
+  "attack_loop.py": `import can
+import time
+
+bus = can.interface.Bus(channel="vcan0", interface="socketcan")
+while True:
+    bus.send(can.Message(arbitration_id=0x188, data=[0x01, 0, 0, 0, 0, 0, 0, 0]))
+    print("[ATTACK] clignotant gauche injecté")
+    time.sleep(0.2)`,
+  "ids_watch.py": `import can
+import time
+from collections import Counter
+
+bus = can.interface.Bus(channel="vcan0", interface="socketcan")
+counts = Counter()
+window = time.time()
+for msg in bus:
+    counts[msg.arbitration_id] += 1
+    if time.time() - window >= 1:
+        for can_id, count in counts.items():
+            if count > 5:
+                print(f"[IDS ALERT] 0x{can_id:03X}: {count} trames/s")
+        counts.clear()
+        window = time.time()`,
+};
 
 function normalizeHex(value: string) {
   return value.replace(/^0x/i, "").toUpperCase().padStart(3, "0");
@@ -22,77 +67,149 @@ function formatFrame(frame: Frame) {
   return `vcan0  ${frame.id}   [${frame.data.split(" ").length}]  ${frame.data}`;
 }
 
+function parseData(value: string) {
+  const numbers = value.split(",").map((part) => part.trim()).filter(Boolean);
+  return numbers.map((part) => {
+    const parsed = Number(part);
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(255, parsed)) : Number.parseInt(part, 16) || 0;
+  });
+}
+
+function extractCanSends(code: string) {
+  const sends: Array<{ id: string; data: string }> = [];
+  const pattern = /bus\.send\s*\(\s*can\.Message\s*\(\s*arbitration_id\s*=\s*(0x[0-9a-f]+|\d+)\s*,\s*data\s*=\s*\[([^\]]*)\]/gi;
+  let match = pattern.exec(code);
+  while (match) {
+    const id = normalizeHex(Number(match[1]).toString(16));
+    const data = parseData(match[2]).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    sends.push({ id, data });
+    match = pattern.exec(code);
+  }
+  return sends;
+}
+
+function extractPrints(code: string) {
+  return [...code.matchAll(/print\s*\(\s*["'`](.*?)["'`]\s*\)/g)].map((match) => match[1]);
+}
+
 export default function ICSimWorkspace({
   lab,
   onValidated,
+  onFlagReady,
 }: {
   lab: LabDefinition;
   onValidated: () => void;
+  onFlagReady?: (flag: string) => void;
 }) {
   const [speed, setSpeed] = useState(0);
   const [rpm, setRpm] = useState(850);
-  const [blink, setBlink] = useState<"left" | "right" | "hazard" | null>(null);
+  const [blink, setBlink] = useState<BlinkState>(null);
   const [doors, setDoors] = useState<DoorState>([false, false, false, false]);
   const [dos, setDos] = useState(false);
-  const [frames, setFrames] = useState<Frame[]>([]);
-  const [terminal, setTerminal] = useState<string[]>([
+  const [terminalLines, setTerminalLines] = useState<string[]>([
     "AutoSec Linux embarqué · environnement vcan0 prêt.",
     "Tapez « help » pour afficher les commandes disponibles.",
   ]);
   const [command, setCommand] = useState("");
-  const [running, setRunning] = useState(false);
-  const [sniffer, setSniffer] = useState(false);
+  const [captureMode, setCaptureMode] = useState<CaptureMode>(null);
   const [filterId, setFilterId] = useState<string | null>(null);
   const [captureLog, setCaptureLog] = useState<Frame[]>([]);
   const [snifferRows, setSnifferRows] = useState<Record<string, string>>({});
   const [highlightedBytes, setHighlightedBytes] = useState<Record<string, number[]>>({});
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const [files, setFiles] = useState<Record<string, string>>(initialFiles);
+  const [editorFile, setEditorFile] = useState<string | null>(null);
+  const [editorValue, setEditorValue] = useState("");
+  const [scriptName, setScriptName] = useState<string | null>(null);
+  const [readerActive, setReaderActive] = useState(false);
+  const [scriptActive, setScriptActive] = useState(false);
+  const [bashActive, setBashActive] = useState(false);
+  const [progress, setProgress] = useState({ observed: false, injected: false, objective: false });
+  const [validated, setValidated] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const terminalRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
+  const scriptTimerRef = useRef<number | null>(null);
+  const snifferRowsRef = useRef<Record<string, string>>({});
+  const scriptRef = useRef<ScriptState | null>(null);
+  const validatedRef = useRef(false);
+  const terminalSelectionRef = useRef<HTMLDivElement>(null);
 
   const append = useCallback((lines: string | string[]) => {
-    setTerminal((current) => [...current, ...(Array.isArray(lines) ? lines : [lines])].slice(-180));
+    setTerminalLines((current) => [...current, ...(Array.isArray(lines) ? lines : [lines])]);
   }, []);
 
-  const recordFrame = useCallback((frame: Frame, highlight = false) => {
-    setFrames((current) => [...current.slice(-70), frame]);
-    setCaptureLog((current) => [...current.slice(-199), frame]);
-    const previous = snifferRows[frame.id]?.split(" ") ?? [];
-    const bytes = frame.data.split(" ");
-    const changed = bytes.flatMap((byte, index) => byte !== previous[index] ? [index] : []);
-    setSnifferRows((current) => ({ ...current, [frame.id]: frame.data }));
-    if (highlight) {
-      setHighlightedBytes((current) => ({ ...current, [frame.id]: changed }));
-      window.setTimeout(() => setHighlightedBytes((current) => ({ ...current, [frame.id]: [] })), 2000);
-    }
-  }, [snifferRows]);
+  const stopProcess = useCallback((showInterrupt = true) => {
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    if (scriptTimerRef.current !== null) window.clearInterval(scriptTimerRef.current);
+    timerRef.current = null;
+    scriptTimerRef.current = null;
+    setCaptureMode(null);
+    setReaderActive(false);
+    setScriptActive(false);
+    setBashActive(false);
+    setScriptName(null);
+    scriptRef.current = null;
+    if (showInterrupt) append("^C");
+  }, [append]);
 
-  useEffect(() => {
-    if (!running) return;
-    timerRef.current = window.setInterval(() => {
-      const frame = dos
-        ? { id: "000", data: "FF FF FF FF FF FF FF FF", source: "flood" }
-        : backgroundFrames[Math.floor(Math.random() * backgroundFrames.length)];
-      recordFrame(frame);
-    }, 520);
-    return () => {
-      if (timerRef.current !== null) window.clearInterval(timerRef.current);
-      timerRef.current = null;
-    };
-  }, [dos, recordFrame, running]);
-
-  useEffect(() => {
-    terminalRef.current?.scrollTo({ top: terminalRef.current.scrollHeight });
-  }, [terminal]);
+  const markObservation = useCallback(() => {
+    if (captureMode) setProgress((current) => ({ ...current, observed: true }));
+  }, [captureMode]);
 
   const validate = useCallback(() => {
+    if (validatedRef.current) return;
+    validatedRef.current = true;
+    setValidated(true);
+    setProgress((current) => ({ ...current, objective: true }));
     saveValidatedFlag(lab.flag);
     void syncLabFlag(lab.id, lab.flag);
     append(`✓ Objectif atteint : ${lab.flag} (+${lab.points} points)`);
     onValidated();
   }, [append, lab, onValidated]);
+
+  const checkObjective = useCallback((id: string, data: string) => {
+    const clean = data.replace(/[^0-9A-F]/gi, "").toUpperCase();
+    const normalized = normalizeHex(id);
+    if (lab.scenarioType === "icsim_recon" && normalized === "19B" && clean.endsWith("0F")) validate();
+    if (lab.scenarioType === "icsim_spoofing" && normalized === "244" && Number.parseInt(clean.slice(4, 8), 16) / 100 > 180) validate();
+    if (lab.scenarioType === "icsim_dos" && normalized === "000") validate();
+  }, [lab.scenarioType, validate]);
+
+  const handleReaderFrame = useCallback((frame: Frame) => {
+    const script = scriptRef.current;
+    if (!script?.reader) return;
+    if (script.name === "monitor_can.py") {
+      const previous = snifferRowsRef.current.__monitor;
+      if (previous !== frame.id) {
+        append(`[MONITOR] ID changed: 0x${frame.id} ${frame.data.toLowerCase()}`);
+        snifferRowsRef.current.__monitor = frame.id;
+      }
+    } else if (script.name === "ids_watch.py") {
+      const key = `__count_${frame.id}`;
+      const count = Number(snifferRowsRef.current[key] ?? "0") + 1;
+      snifferRowsRef.current[key] = String(count);
+      if (count === 6) append(`[IDS ALERT] 0x${frame.id}: plus de 5 trames/s`);
+    } else {
+      append(`[PYTHON] trame reçue: ${formatFrame(frame)}`);
+    }
+  }, [append]);
+
+  const recordFrame = useCallback((frame: Frame, highlight = false, persist = true) => {
+    const previous = snifferRowsRef.current[frame.id]?.split(" ") ?? [];
+    const bytes = frame.data.split(" ");
+    const changed = bytes.flatMap((byte, index) => byte !== previous[index] ? [index] : []);
+    snifferRowsRef.current[frame.id] = frame.data;
+    setSnifferRows((current) => ({ ...current, [frame.id]: frame.data }));
+    setCaptureLog((current) => [...current, frame]);
+    if (persist) setTerminalLines((current) => [...current, formatFrame(frame)]);
+    if (highlight) {
+      setHighlightedBytes((current) => ({ ...current, [frame.id]: changed }));
+      window.setTimeout(() => setHighlightedBytes((current) => ({ ...current, [frame.id]: [] })), 2000);
+    }
+    handleReaderFrame(frame);
+  }, [handleReaderFrame]);
 
   const applyFrame = useCallback((id: string, rawData: string) => {
     const normalized = normalizeHex(id);
@@ -116,24 +233,110 @@ export default function ICSimWorkspace({
     if (normalized === "000") setDos(true);
   }, []);
 
-  const emit = useCallback((id: string, data: string, source = "student") => {
-    const frame = {
+  const emit = useCallback((id: string, data: string, source = "student", injection = false) => {
+    const frame: Frame = {
       id: normalizeHex(id),
       data: data.toUpperCase().match(/.{1,2}/g)?.join(" ") ?? data.toUpperCase(),
       source,
     };
-    recordFrame(frame, source === "student" || source === "replay");
     applyFrame(frame.id, frame.data);
+    recordFrame(frame, source === "student" || source === "replay" || source === "python", true);
+    if (injection) {
+      setProgress((current) => ({ ...current, injected: true }));
+      checkObjective(frame.id, frame.data);
+    }
     return frame;
-  }, [applyFrame, recordFrame]);
+  }, [applyFrame, checkObjective, recordFrame]);
 
-  const checkObjective = useCallback((id: string, data: string) => {
-    const clean = data.replace(/[^0-9A-F]/gi, "").toUpperCase();
-    const normalized = normalizeHex(id);
-    if (lab.scenarioType === "icsim_recon" && normalized === "19B" && clean.endsWith("0F")) validate();
-    if (lab.scenarioType === "icsim_spoofing" && normalized === "244" && Number.parseInt(clean.slice(4, 8), 16) / 100 > 180) validate();
-    if (lab.scenarioType === "icsim_dos" && normalized === "000") validate();
-  }, [lab.scenarioType, validate]);
+  useEffect(() => {
+    if (!captureMode && !readerActive) return;
+    timerRef.current = window.setInterval(() => {
+      const frame = dos
+        ? { id: "000", data: "FF FF FF FF FF FF FF FF", source: "flood" }
+        : backgroundFrames[Math.floor(Math.random() * backgroundFrames.length)];
+      recordFrame(frame, false, true);
+    }, 520);
+    return () => {
+      if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    };
+  }, [captureMode, dos, readerActive, recordFrame]);
+
+  useEffect(() => {
+    terminalRef.current?.scrollTo({ top: terminalRef.current.scrollHeight });
+  }, [terminalLines, snifferRows]);
+
+  const openEditor = useCallback((name = "monitor_can.py") => {
+    const normalized = name.endsWith(".py") ? name : `${name}.py`;
+    setEditorFile(normalized);
+    setEditorValue(files[normalized] ?? "");
+  }, [files]);
+
+  const saveEditor = () => {
+    if (!editorFile) return;
+    setFiles((current) => ({ ...current, [editorFile]: editorValue }));
+    append(`[nano] ${editorFile} enregistré (${editorValue.length} octets).`);
+    setEditorFile(null);
+  };
+
+  const runPython = useCallback((code: string, name: string) => {
+    const sends = extractCanSends(code);
+    const reader = /for\s+msg\s+in\s+bus|bus\.recv\s*\(/.test(code);
+    const continuous = /while\s+True|while\s+true/.test(code);
+    const rangeMatch = code.match(/range\s*\(\s*(\d+)\s*\)/);
+    const remaining = rangeMatch ? Number(rangeMatch[1]) : continuous ? null : sends.length;
+    const prints = extractPrints(code);
+    setScriptName(name);
+    setScriptActive(true);
+    setReaderActive(reader);
+    scriptRef.current = { name, code, reader, sender: sends.length > 0, remaining, count: 0 };
+    append(`python3: exécution de ${name}${continuous || reader ? " (processus continu)" : ""}`);
+    if (prints.length) append(prints);
+    if (!sends.length && !reader) {
+      setScriptActive(false);
+      setScriptName(null);
+      scriptRef.current = null;
+      append("python3: script terminé.");
+      return;
+    }
+    const tick = () => {
+      const active = scriptRef.current;
+      if (!active) return;
+      active.count += 1;
+      sends.forEach((frame) => emit(frame.id, frame.data, "python", true));
+      if (active.remaining !== null) {
+        active.remaining -= 1;
+        if (active.remaining <= 0) {
+          if (scriptTimerRef.current !== null) window.clearInterval(scriptTimerRef.current);
+          scriptTimerRef.current = null;
+          setScriptActive(false);
+          setScriptName(null);
+          setReaderActive(false);
+          scriptRef.current = null;
+          append("python3: script terminé.");
+        }
+      }
+    };
+    if (sends.length && (continuous || (remaining ?? 0) > 1)) {
+      scriptTimerRef.current = window.setInterval(tick, 200);
+    } else {
+      tick();
+    }
+  }, [append, emit]);
+
+  const runBashLoop = useCallback((input: string) => {
+    const match = input.match(/cansend\s+vcan0\s+([0-9A-Fa-f]+)#([0-9A-Fa-f]+).*sleep\s+([0-9.]+)/i);
+    if (!match) {
+      append("bash: boucle attendue: while true; do cansend vcan0 ID#DATA; sleep 0.2; done");
+      return;
+    }
+    const delay = Math.max(50, Number(match[3]) * 1000);
+    setBashActive(true);
+    append("bash: boucle continue démarrée (Ctrl+C ou stop pour interrompre)");
+    const tick = () => emit(match[1], match[2], "bash", true);
+    tick();
+    scriptTimerRef.current = window.setInterval(tick, delay);
+  }, [append, emit]);
 
   const processCommand = useCallback((raw: string) => {
     const input = raw.trim();
@@ -144,31 +347,91 @@ export default function ICSimWorkspace({
     const parts = input.split(/\s+/);
     const verb = parts[0];
     if (verb === "help") {
-      append(["ip link show vcan0 · ifconfig vcan0", "candump [-l] vcan0[,ID:7FF]", "cansniffer -c vcan0", "cansend vcan0 <ID>#<DATA>", "canplayer -I candump.log · clear · stop"]);
+      append([
+        "ip link show vcan0 · candump [-l] vcan0[,ID:7FF] · cansniffer -c vcan0",
+        "cansend vcan0 <ID>#<DATA> · canplayer -I candump.log",
+        "ls · pwd · cat <fichier> · rm <fichier> · echo \"...\" > <fichier>",
+        "nano <fichier.py> · python3 <fichier.py> · python3 -c \"...\"",
+        "stop · clear",
+      ]);
       return;
     }
     if (verb === "clear") {
-      setTerminal([]);
+      setTerminalLines([]);
       return;
     }
     if (verb === "stop" || input === "\u0003") {
-      setRunning(false);
-      setSniffer(false);
-      append("Capture arrêtée.");
+      stopProcess();
+      return;
+    }
+    if (/^while\s+(true|true;)\s+do\s+/i.test(input)) {
+      runBashLoop(input);
       return;
     }
     if (/^(ip link show|ifconfig)\s+\S+$/i.test(input)) {
       const device = parts[parts[0] === "ip" ? 3 : 1];
-      if (device !== "vcan0") {
-        append(`Cannot find device "${device}" (utilisez l'interface virtuelle vcan0)`);
+      append(device === "vcan0"
+        ? ["3: vcan0: <NOARP,UP,LOWER_UP> mtu 72 qdisc pfifo_fast state UNKNOWN", "    link/can"]
+        : `Cannot find device "${device}" (utilisez l'interface virtuelle vcan0)`);
+      return;
+    }
+    if (verb === "pwd") {
+      append("/home/student");
+      return;
+    }
+    if (verb === "ls") {
+      append(Object.keys(files).sort().join("  "));
+      return;
+    }
+    if (verb === "cat") {
+      const name = parts[1];
+      append(name && files[name] !== undefined ? files[name] : `cat: ${name ?? ""}: Aucun fichier ou dossier de ce type`);
+      return;
+    }
+    if (verb === "rm") {
+      const name = parts[1];
+      if (!name || files[name] === undefined) append(`rm: impossible de supprimer '${name ?? ""}': Aucun fichier ou dossier de ce type`);
+      else {
+        setFiles((current) => {
+          const next = { ...current };
+          delete next[name];
+          return next;
+        });
+        append(`rm: ${name} supprimé`);
+      }
+      return;
+    }
+    if (verb === "echo") {
+      const redirect = input.match(/^echo\s+(["'])([\s\S]*)\1\s*>\s*(\S+)$/i);
+      if (!redirect) {
+        append("Usage: echo \"texte\" > fichier");
         return;
       }
-      append(["3: vcan0: <NOARP,UP,LOWER_UP> mtu 72 qdisc pfifo_fast state UNKNOWN", "    link/can"]);
+      setFiles((current) => ({ ...current, [redirect[3]]: redirect[2] }));
+      append(`[fs] ${redirect[3]} écrit.`);
+      return;
+    }
+    if (verb === "nano") {
+      openEditor(parts[1] ?? "monitor_can.py");
+      return;
+    }
+    if (verb === "python3") {
+      const inline = input.match(/^python3\s+-c\s+(["'])([\s\S]*)\1$/i);
+      if (inline) {
+        runPython(inline[2], "one-liner.py");
+        return;
+      }
+      const name = parts[1];
+      if (!name || files[name] === undefined) {
+        append(`python3: can't open file '${name ?? ""}': Aucun fichier ou dossier de ce type`);
+        return;
+      }
+      runPython(files[name], name);
       return;
     }
     if (verb === "candump") {
-      const device = parts.find((part) => /^v?can\d+$|^eth\d+$/i.test(part));
-      if (device && !device.startsWith("vcan0")) {
+      const device = parts.find((part) => /^v?can\d+(?:,[0-9A-Fa-f]+:7FF)?$|^eth\d+$/i.test(part));
+      if (device && !device.toLowerCase().startsWith("vcan0")) {
         append(`Cannot find device "${device}" (utilisez l'interface virtuelle vcan0)`);
         return;
       }
@@ -178,32 +441,28 @@ export default function ICSimWorkspace({
       }
       const match = input.match(/vcan0,([0-9A-Fa-f]+):7FF/i);
       setFilterId(match ? normalizeHex(match[1]) : null);
-      setRunning(true);
-      setSniffer(false);
-      if (input.includes("-l")) {
-        setCaptureLog([]);
-        append("Capture avec journalisation active : candump.log");
-      }
-      append("Capture active sur vcan0. Utilisez « stop » ou Ctrl+C pour arrêter.");
+      setCaptureMode("candump");
+      setReaderActive(false);
+      append(input.includes("-l") ? "Capture active avec journalisation dans candump.log." : "Capture active sur vcan0.");
+      append("Utilisez « stop » ou Ctrl+C pour arrêter.");
       return;
     }
     if (verb === "cansniffer") {
-      if (!input.match(/cansniffer\s+-c\s+vcan0$/i)) {
+      if (!/^cansniffer\s+-c\s+vcan0$/i.test(input)) {
         append("Usage: cansniffer -c vcan0");
         return;
       }
-      setRunning(true);
-      setSniffer(true);
+      setCaptureMode("sniffer");
       setFilterId(null);
       append("cansniffer actif · les octets modifiés restent en surbrillance 2 secondes.");
       return;
     }
     if (verb === "canplayer") {
-      if (!input.match(/^canplayer\s+-I\s+candump\.log$/i) || !captureLog.length) {
+      if (!/^canplayer\s+-I\s+candump\.log$/i.test(input) || !captureLog.length) {
         append("canplayer: usage canplayer -I candump.log (journal vide ou syntaxe incorrecte)");
         return;
       }
-      captureLog.forEach((frame) => emit(frame.id, frame.data.replaceAll(" ", ""), "replay"));
+      captureLog.forEach((frame) => emit(frame.id, frame.data.replaceAll(" ", ""), "replay", true));
       append(`Replay de ${captureLog.length} trames depuis candump.log sur vcan0.`);
       return;
     }
@@ -214,50 +473,40 @@ export default function ICSimWorkspace({
         append(`Cannot find device "${device ?? ""}" (utilisez l'interface virtuelle vcan0)`);
         return;
       }
-      if (!match || match[2].length > 3 || match[3].length % 2 !== 0 || match[3].length > 16 || !/^[0-9A-Fa-f]+$/.test(match?.[2] ?? "")) {
+      if (!match || match[2].length > 3 || match[3].length % 2 !== 0 || match[3].length > 16) {
         append("Usage: cansend <device> <can_id>#{data} — Exemple: cansend vcan0 188#01000000");
         return;
       }
-      emit(match[2], match[3]);
-      checkObjective(match[2], match[3]);
+      emit(match[2], match[3], "student", true);
       return;
     }
     append(`bash: ${verb}: command not found. Tape 'help' pour voir les commandes can-utils disponibles.`);
-  }, [append, captureLog, checkObjective, emit]);
+  }, [append, captureLog, emit, files, openEditor, runBashLoop, runPython, stopProcess]);
 
   const runDriver = (action: string) => {
+    markObservation();
     if (action === "accelerate" || action === "brake") {
       const next = Math.max(0, Math.min(240, speed + (action === "accelerate" ? 20 : -20)));
-      emit("244", `0000${Math.round(next * 100).toString(16).padStart(4, "0")}`);
+      emit("244", `0000${Math.round(next * 100).toString(16).padStart(4, "0")}`, "student");
       return;
     }
     if (action === "left" || action === "right") {
       const next = blink === action ? null : action;
-      emit("188", next === "left" ? "01000000" : next === "right" ? "02000000" : "00000000");
+      emit("188", next === "left" ? "01000000" : next === "right" ? "02000000" : "00000000", "student");
       return;
     }
-    if (action === "hazard") {
-      emit("188", blink === "hazard" ? "00000000" : "03000000");
-      return;
-    }
-    if (action === "stopBlink") {
-      emit("188", "00000000");
-      return;
-    }
-    if (action === "lockAll") {
-      emit("19B", "00000000");
-      return;
-    }
-    if (action === "unlockAll") {
-      emit("19B", "0000000F");
-    }
+    if (action === "hazard") emit("188", blink === "hazard" ? "00000000" : "03000000", "student");
+    if (action === "stopBlink") emit("188", "00000000", "student");
+    if (action === "lockAll") emit("19B", "00000000", "student");
+    if (action === "unlockAll") emit("19B", "0000000F", "student");
   };
 
   const toggleDoor = (index: number) => {
+    markObservation();
     const next = [...doors] as DoorState;
     next[index] = !next[index];
     const mask = next.reduce((value, unlocked, bit) => value | (unlocked ? 1 << bit : 0), 0);
-    emit("19B", `000000${mask.toString(16).padStart(2, "0")}`);
+    emit("19B", `000000${mask.toString(16).padStart(2, "0")}`, "student");
   };
 
   const resetVehicle = () => {
@@ -269,8 +518,42 @@ export default function ICSimWorkspace({
     append("ECU reset : vitesse 0, portes verrouillées, alerte DoS effacée.");
   };
 
-  const visibleFrames = useMemo(() => frames.slice(-32), [frames]);
-  const focusTerminal = () => inputRef.current?.focus();
+  const handleTerminalMouseDown = () => {
+    if (window.getSelection()?.toString().length === 0) inputRef.current?.focus();
+  };
+
+  const handleTerminalKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if ((event.key === "c" || event.key === "C") && event.ctrlKey) {
+      if (window.getSelection()?.toString().length) return;
+      event.preventDefault();
+      stopProcess();
+      return;
+    }
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = event.key === "ArrowUp" ? Math.min(historyIndex + 1, history.length - 1) : Math.max(historyIndex - 1, -1);
+      setHistoryIndex(next);
+      setCommand(next < 0 ? "" : history[history.length - 1 - next]);
+    }
+  };
+
+  const copyLogs = async () => {
+    await navigator.clipboard.writeText(terminalLines.join("\n"));
+    append("✓ Logs copiés dans le presse-papiers.");
+  };
+
+  const steps = useMemo(() => {
+    const objective = lab.scenarioType === "icsim_recon"
+      ? "Déverrouiller les 4 portes"
+      : lab.scenarioType === "icsim_spoofing"
+        ? "Injecter une vitesse > 180 km/h"
+        : "Déclencher le flood CAN sur l’ID 000";
+    return [
+      { label: "Observation", detail: "Capturer le bus et actionner un contrôle", done: progress.observed },
+      { label: "Premier test d’injection", detail: "Piloter un signal avec cansend ou Python", done: progress.injected },
+      { label: "Objectif final", detail: objective, done: progress.objective },
+    ];
+  }, [lab.scenarioType, progress]);
 
   return (
     <section className="icsimWorkspace">
@@ -287,7 +570,7 @@ export default function ICSimWorkspace({
           <span className={blink === "left" || blink === "hazard" ? "indicator activeBlink" : "indicator"}>◀ CLIGNOTANT</span>
           <span className={blink === "right" || blink === "hazard" ? "indicator activeBlink" : "indicator"}>CLIGNOTANT ▶</span>
         </div>
-        <div className="dashboardSection"><p className="level">PORTIÈRES · cliquer pour basculer</p><div className="doorsGrid">{doors.map((unlocked, index) => <button className={unlocked ? "door unlockedDoor" : "door lockedDoor"} key={index} onClick={() => toggleDoor(index)} type="button">▣ {["AV G", "AV D", "AR G", "AR D"][index]}<small>{unlocked ? "DÉVERROUILLÉE" : "VERROUILLÉE"}</small></button>)}</div></div>
+        <div className="dashboardSection"><p className="level">PORTIÈRES · cliquer pour basculer</p><div className="doorsGrid">{doors.map((unlocked, index) => <button className={unlocked ? "door unlockedDoor" : "door lockedDoor"} key={index} onClick={() => toggleDoor(index)} type="button">▣ {doorNames[index]}<small>{unlocked ? "DÉVERROUILLÉE" : "VERROUILLÉE"}</small></button>)}</div></div>
         <div className="warningLights"><span className="warning activeWarning">ABS</span><span className="warning">CHECK ENGINE</span><span className={dos ? "warning dangerWarning" : "warning"}>BUS FLOOD / DoS</span></div>
         <div className="driverControls"><p className="level">SIMULATEUR CONDUCTEUR</p><div className="controlGrid">
           <button onClick={() => runDriver("accelerate")} type="button">▲ Accélérer</button><button onClick={() => runDriver("brake")} type="button">▼ Freiner / Décélérer</button>
@@ -296,18 +579,28 @@ export default function ICSimWorkspace({
           <button onClick={() => runDriver("lockAll")} type="button">🔒 Tout verrouiller</button><button onClick={() => runDriver("unlockAll")} type="button">🔓 Tout déverrouiller</button>
         </div></div>
       </div>
-      <div className="icsimPanel terminalPanel" onMouseDown={focusTerminal}>
-        <div className="icsimPanelHeader"><span>TERMINAL LINUX EMBARQUÉ</span><button className="terminalStop" onClick={() => { setRunning(false); setSniffer(false); }} type="button">■ Stop</button></div>
-        <div className="terminalOutput" ref={terminalRef}>
-          {terminal.map((line, index) => <div key={`${line}-${index}`}>{line}</div>)}
-          {running && sniffer ? <div className="snifferTable"><div className="snifferHeader"><span>ID</span><span>DATA</span><span>CHANGEMENTS</span></div>{snifferIds.map((id) => { const data = snifferRows[id] ?? "-- -- -- -- -- -- -- --"; const changed = highlightedBytes[id] ?? []; return <div className="snifferRow" key={id}><strong>{id}</strong><code>{data.split(" ").map((byte, index) => <span className={changed.includes(index) ? "byteChanged" : ""} key={`${id}-${index}`}>{byte} </span>)}</code><small>{changed.length ? `● octet ${changed.join(", ")}` : "—"}</small></div>; })}</div> : running && visibleFrames.filter((frame) => !filterId || frame.id === filterId).map((frame, index) => <div className="terminalFrame" key={`${frame.id}-${index}`}>{formatFrame(frame)}</div>)}
+      <div className="icsimPanel terminalPanel" onMouseDown={handleTerminalMouseDown}>
+        <div className="icsimPanelHeader terminalHeader">
+          <span>TERMINAL LINUX EMBARQUÉ</span>
+          <div className="terminalHeaderActions">
+            <button className="terminalCopy" onClick={() => openEditor()} type="button">Éditeur Python</button>
+            <button className="terminalCopy" onClick={() => void copyLogs()} type="button">Copier logs</button>
+            <button className="terminalStop" onClick={() => stopProcess()} type="button">■ Stop</button>
+          </div>
+        </div>
+        <div className="terminalOutput" ref={(node) => { terminalRef.current = node; terminalSelectionRef.current = node; }} style={{ userSelect: "text", cursor: "text" }}>
+          {captureMode === "sniffer" && <div className="snifferTable terminalSnifferSticky"><div className="snifferHeader"><span>ID</span><span>DATA</span><span>CHANGEMENTS</span></div>{snifferIds.map((id) => { const data = snifferRows[id] ?? "-- -- -- -- -- -- -- --"; const changed = highlightedBytes[id] ?? []; return <div className="snifferRow" key={id}><strong>{id}</strong><code>{data.split(" ").map((byte, index) => <span className={changed.includes(index) ? "byteChanged" : ""} key={`${id}-${index}`}>{byte} </span>)}</code><small>{changed.length ? `● octet ${changed.join(", ")}` : "—"}</small></div>; })}</div>}
+          {terminalLines.map((line, index) => <div className={line.startsWith("vcan0") ? "terminalFrame terminalLine" : "terminalLine"} key={`${index}-${line}`}>{line}</div>)}
         </div>
         <form className="terminalForm" onSubmit={(event) => { event.preventDefault(); processCommand(command); setCommand(""); }}>
-          <span>root@icsim:~#</span><input ref={inputRef} aria-label="Commande Linux vcan0" autoComplete="off" onChange={(event) => setCommand(event.target.value)} onKeyDown={(event) => { if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); const next = event.key === "ArrowUp" ? Math.min(historyIndex + 1, history.length - 1) : Math.max(historyIndex - 1, -1); setHistoryIndex(next); setCommand(next < 0 ? "" : history[history.length - 1 - next]); } if (event.ctrlKey && event.key.toLowerCase() === "c") { event.preventDefault(); processCommand("\u0003"); } }} placeholder="candump vcan0" value={command} />
+          <span>root@icsim:~#</span><input ref={inputRef} aria-label="Commande Linux vcan0" autoComplete="off" onChange={(event) => setCommand(event.target.value)} onKeyDown={handleTerminalKeyDown} placeholder="candump vcan0" value={command} />
         </form>
-        <p className="terminalHelp">Aide de saisie : tapez les commandes vous-même. Exemples neutres : <code>candump vcan0</code> · <code>cansniffer -c vcan0</code> · <code>ip link show vcan0</code></p>
+        <p className="terminalHelp">Tapez les commandes vous-même : <code>candump vcan0</code> · <code>nano attack_loop.py</code> · <code>python3 attack_loop.py</code></p>
+        {editorFile && <div className="terminalEditorBackdrop"><div className="terminalEditor"><div className="terminalEditorHeader"><strong>GNU nano · {editorFile}</strong><button className="terminalStop" onClick={() => setEditorFile(null)} type="button">Fermer</button></div><textarea aria-label={`Éditeur ${editorFile}`} className="terminalEditorTextarea" onChange={(event) => setEditorValue(event.target.value)} value={editorValue} /><div className="terminalEditorActions"><button className="primaryButton" onClick={saveEditor} type="button">Enregistrer</button><span>Ctrl+O simulé · modifications conservées en mémoire</span></div></div></div>}
       </div>
-      <div className="icsimSteps"><strong>Étapes de validation</strong><span>1 · Observer le bus</span><span>2 · Tester un signal via cansend</span><span>3 · Déverrouiller les 4 portes via cansend pour obtenir le FLAG</span></div>
+      <div className="icsimSteps"><strong>Étapes de validation · {lab.title}</strong>{steps.map((step, index) => <span className={`icsimStep ${step.done ? "completed" : index === steps.findIndex((item) => !item.done) ? "current" : ""}`} key={step.label}><b>{step.done ? "✓ Terminée" : index === steps.findIndex((item) => !item.done) ? "● En cours" : "○ À faire"}</b> Étape {index + 1} · {step.label}<small>{step.detail}</small></span>)}</div>
+      {validated && <div className="icsimSuccess"><strong>Mission réussie · {lab.flag}</strong><span>Le scénario est validé localement.</span>{onFlagReady && <button className="primaryButton" onClick={() => onFlagReady(lab.flag)} type="button">Envoyer ce Flag vers la validation</button>}</div>}
+      {scriptName && <p className="pythonStatus">Processus actif : <code>{scriptName}</code> · tapez <code>stop</code> ou utilisez Ctrl+C.</p>}
     </section>
   );
 }
