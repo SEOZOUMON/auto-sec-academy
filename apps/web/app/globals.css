@@ -228,11 +228,31 @@ h3 {
   font-size: 0.68rem;
 }
 
-.dbcByteHeaders,
-.dbcBits {
+.dbcByteHeaders {
   display: grid;
-  grid-template-columns: repeat(8, minmax(28px, 1fr));
+  grid-template-columns: 52px repeat(8, minmax(28px, 1fr));
   min-width: 260px;
+}
+
+.dbcBitGrid {
+  display: grid;
+  gap: 2px;
+  min-width: 260px;
+}
+
+.dbcBitRow {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: 52px repeat(8, minmax(28px, 1fr));
+}
+
+.dbcBitLabel {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 0.58rem;
+  justify-content: flex-end;
+  padding-right: 6px;
 }
 
 .dbcByteHeaders span {
@@ -2264,16 +2284,23 @@ input {
 }
 
 .terminalHeader {
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 0.45rem;
   font-size: 0.78rem;
-  white-space: nowrap;
 }
 
 .terminalHeaderActions {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
   margin-left: auto;
+}
+
+.terminalHeaderActions .terminalCopy,
+.terminalHeaderActions .terminalStop {
+  font-size: 0.78rem;
+  padding: 0.32rem 0.6rem;
   white-space: nowrap;
 }
 
