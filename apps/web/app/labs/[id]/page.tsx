@@ -46,7 +46,7 @@ export default function LabPage({ params }: { params: Promise<{ id: string }> })
   }
 
   const workspace = currentLab.engine === "icsim"
-    ? <ICSimWorkspace lab={currentLab} onValidated={markValidated} />
+    ? <ICSimWorkspace lab={currentLab} onValidated={markValidated} onFlagReady={(value) => { setFlag(value); markValidated(); }} />
     : currentLab.engine === "uds"
       ? <UDSWorkspace lab={currentLab} onValidated={markValidated} />
       : currentLab.engine === "tara"
