@@ -1,135 +1,161 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useMemo, useState } from "react";
+import {
+  commands,
+  commandCategories,
+  commandRisks,
+  type CommandDefinition,
+} from "../../data/commands";
 
-type Command = {
-  id: number;
-  name: string;
-  category: string;
-  syntax: string;
-  description: string;
-  usage_example: string;
-  risk_level: string;
-  official_url: string;
-};
+function CopyButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return <button className="copyButton" onClick={copy} type="button">{copied ? "Copié !" : "Copier"}</button>;
+}
+
+function CodeBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="commandCodeBlock">
+      <div className="commandCodeHeader"><span>{label}</span><CopyButton value={value} /></div>
+      <code>{value}</code>
+    </div>
+  );
+}
+
+function CommandCard({ command }: { command: CommandDefinition }) {
+  return (
+    <article className="commandCard commandCardRich">
+      <div className="commandHeading">
+        <div>
+          <p className="level">{command.category}</p>
+          <h2>{command.name}</h2>
+        </div>
+        <span className="riskBadge">{command.risk_level}</span>
+      </div>
+      <p>{command.description}</p>
+      <CodeBlock label="Syntaxe" value={command.syntax} />
+      <CodeBlock label="Exemple prêt à l’emploi" value={command.usage_example} />
+      <details className="commandDetails richDetails">
+        <summary>Je veux en savoir plus & Décomposition</summary>
+        <div className="commandDeepDive">
+          <h3>Décomposition argument par argument</h3>
+          <div className="argumentList">
+            {command.arguments.map((argument) => (
+              <div className="argumentItem" key={argument.token}>
+                <code>{argument.token}</code>
+                <span>{argument.explanation}</span>
+              </div>
+            ))}
+          </div>
+          <h3>Sortie terminal indicative</h3>
+          <CodeBlock label="Console" value={command.sample_output} />
+          <div className="pitfallBox">
+            <strong>Point de vigilance terrain</strong>
+            <p>{command.pitfall}</p>
+          </div>
+        </div>
+      </details>
+      <div className="commandLinks">
+        <a href={command.official_url} rel="noreferrer" target="_blank">Documentation officielle ↗</a>
+        {command.related_lab_id && <Link href={`/labs/${command.related_lab_id}`}>Tester dans le Lab</Link>}
+        {command.related_module_id && <Link href={`/modules/${command.related_module_id}`}>Voir le cours associé</Link>}
+      </div>
+    </article>
+  );
+}
 
 export default function CommandsPage() {
-  const [commands, setCommands] = useState<Command[]>([]);
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("Toutes");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    fetch(`${apiUrl}/api/v1/commands`)
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("Impossible de charger l’encyclopédie.");
-        }
-        return response.json() as Promise<Command[]>;
-      })
-      .then(setCommands)
-      .catch((requestError: Error) => setError(requestError.message))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const categories = useMemo(
-    () => ["Toutes", ...new Set(commands.map((command) => command.category))],
-    [commands],
+  const [category, setCategory] = useState<(typeof commandCategories)[number]>("Toutes");
+  const [risk, setRisk] = useState<(typeof commandRisks)[number]>("Toutes");
+  const query = search.trim().toLowerCase();
+  const filteredCommands = useMemo(
+    () => commands.filter((command) => {
+      const searchable = [
+        command.name,
+        command.category,
+        command.risk_level,
+        command.description,
+        command.syntax,
+        command.usage_example,
+        command.arguments.map((item) => `${item.token} ${item.explanation}`).join(" "),
+      ].join(" ").toLowerCase();
+      return (category === "Toutes" || command.category === category)
+        && (risk === "Toutes" || command.risk_level === risk)
+        && (!query || searchable.includes(query));
+    }),
+    [category, query, risk],
   );
-  const filteredCommands = commands.filter((command) => {
-    const matchesCategory =
-      category === "Toutes" || command.category === category;
-    const query = search.trim().toLowerCase();
-    const matchesSearch =
-      !query ||
-      command.name.toLowerCase().includes(query) ||
-      command.description.toLowerCase().includes(query);
-    return matchesCategory && matchesSearch;
-  });
 
   return (
     <main className="container">
-      <Link className="backLink" href="/">← Retour au parcours</Link>
-      <header className="pageHeader">
-        <p className="eyebrow">BOÎTE À OUTILS</p>
-        <h1>Encyclopédie CAN</h1>
+      <Link className="backLink" href="/">← Retour à la roadmap</Link>
+      <header className="pageHeader commandsHero">
+        <p className="eyebrow">ENCYCLOPÉDIE TECHNIQUE · 5 DOMAINES</p>
+        <h1>Boîte à outils AutoSec</h1>
         <p className="heroText">
-          Retrouve les commandes essentielles pour observer et simuler un bus
-          CAN dans un environnement de formation isolé.
+          Commandes, scripts et outils pour observer, diagnostiquer, rétro-ingénierer
+          et valider des systèmes automobiles dans un environnement autorisé.
         </p>
+        <div className="commandsSummary">
+          <strong>{commands.length} fiches techniques</strong>
+          <span>CAN · UDS · Python · Firmware · SIL/HIL</span>
+        </div>
       </header>
 
-      <section className="commandToolbar">
+      <section className="commandToolbar commandToolbarRich">
         <input
-          aria-label="Rechercher une commande"
-          placeholder="Rechercher une commande..."
-          value={search}
+          aria-label="Rechercher dans l’encyclopédie"
           onChange={(event) => setSearch(event.target.value)}
+          placeholder="Rechercher : UDS, JTAG, CAN-FD, vcan0, Ghidra..."
+          value={search}
         />
-        <div className="categoryFilters">
-          {categories.map((item) => (
-            <button
-              className={category === item ? "filterActive" : "filterButton"}
-              key={item}
-              onClick={() => setCategory(item)}
-            >
-              {item}
-            </button>
-          ))}
+        <div>
+          <p className="filterLabel">Catégorie</p>
+          <div className="categoryFilters">
+            {commandCategories.map((item) => (
+              <button className={category === item ? "filterActive" : "filterButton"} key={item} onClick={() => setCategory(item)} type="button">
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="filterLabel">Niveau d’action</p>
+          <div className="categoryFilters">
+            {commandRisks.map((item) => (
+              <button className={risk === item ? "filterActive" : "filterButton"} key={item} onClick={() => setRisk(item)} type="button">
+                {item}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      {loading && <p className="feedback">Chargement des commandes...</p>}
-      {error && <p className="feedback error">{error}</p>}
-      {!loading && !error && filteredCommands.length === 0 && (
-        <p className="feedback">Aucune commande ne correspond à ta recherche.</p>
-      )}
+      <div className="commandsResultBar">
+        <span>{filteredCommands.length} commande{filteredCommands.length > 1 ? "s" : ""} affichée{filteredCommands.length > 1 ? "s" : ""}</span>
+        {(search || category !== "Toutes" || risk !== "Toutes") && (
+          <button className="clearFilters" onClick={() => { setSearch(""); setCategory("Toutes"); setRisk("Toutes"); }} type="button">
+            Réinitialiser les filtres
+          </button>
+        )}
+      </div>
 
-      <section className="commandGrid">
-        {filteredCommands.map((command) => (
-          <article className="commandCard" key={command.id}>
-            <div className="commandHeading">
-              <div>
-                <p className="level">{command.category}</p>
-                <h2>{command.name}</h2>
-              </div>
-              <span className="riskBadge">{command.risk_level}</span>
-            </div>
-            <p>{command.description}</p>
-            <div className="codeBlock">
-              <span>Syntaxe</span>
-              <code>{command.syntax}</code>
-            </div>
-            <div className="codeBlock">
-              <span>Exemple simulé</span>
-              <code>{command.usage_example}</code>
-            </div>
-            <a
-              className="documentationLink"
-              href={command.official_url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              En savoir plus ↗
-            </a>
-            <details className="commandDetails">
-              <summary>Voir l’explication pédagogique</summary>
-              <p>
-                Cette commande s’utilise uniquement dans un environnement
-                virtuel ou un banc explicitement autorisé. Commence par
-                observer, documente tes hypothèses, puis vérifie ton résultat
-                dans le laboratoire correspondant.
-              </p>
-              <a href={command.official_url} target="_blank" rel="noreferrer">
-                Lire la documentation officielle
-              </a>
-            </details>
-          </article>
-        ))}
+      {filteredCommands.length === 0 && <p className="feedback">Aucune commande ne correspond à ta recherche.</p>}
+      <section className="commandGrid commandGridRich">
+        {filteredCommands.map((command) => <CommandCard command={command} key={command.id} />)}
       </section>
     </main>
   );

@@ -824,10 +824,68 @@ input {
   padding-bottom: 36px;
 }
 
+.commandsHero {
+  max-width: 860px;
+}
+
+.commandsSummary {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 13px 15px;
+}
+
+.commandsSummary strong {
+  color: var(--accent);
+}
+
+.commandsSummary span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
 .commandToolbar {
   display: grid;
   gap: 16px;
   margin-bottom: 28px;
+}
+
+.commandToolbarRich {
+  background: rgba(14, 29, 49, 0.7);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.filterLabel {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+
+.commandsResultBar {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 0.85rem;
+  justify-content: space-between;
+  margin: 18px 0 12px;
+}
+
+.clearFilters {
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 0.8rem;
 }
 
 .categoryFilters {
@@ -858,6 +916,10 @@ input {
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 }
 
+.commandGridRich {
+  align-items: start;
+}
+
 .commandCard {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -865,11 +927,25 @@ input {
   padding: 22px;
 }
 
+.commandCardRich {
+  display: grid;
+  gap: 14px;
+}
+
+.commandCardRich > p {
+  margin: 0;
+}
+
 .commandHeading {
   align-items: flex-start;
   display: flex;
   gap: 14px;
   justify-content: space-between;
+}
+
+.commandCardRich .commandHeading {
+  align-items: flex-start;
+  margin-bottom: 0;
 }
 
 .commandHeading h2 {
@@ -900,6 +976,55 @@ input {
   padding: 11px;
 }
 
+.commandCodeBlock {
+  background: #07111f;
+  border: 1px solid #18304a;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.commandCodeHeader {
+  align-items: center;
+  background: #0a192b;
+  border-bottom: 1px solid #18304a;
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 10px;
+}
+
+.commandCodeHeader span {
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.commandCodeBlock > code {
+  color: var(--accent);
+  display: block;
+  font-family: "Courier New", monospace;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  padding: 12px;
+  white-space: pre-wrap;
+}
+
+.copyButton {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.7rem;
+  padding: 4px 8px;
+}
+
+.copyButton:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .codeBlock span {
   color: var(--muted);
   font-size: 0.72rem;
@@ -923,6 +1048,92 @@ input {
   border-top: 1px solid var(--border);
   margin-top: 14px;
   padding-top: 12px;
+}
+
+.richDetails {
+  border-top: 1px solid var(--border);
+  margin-top: 0;
+  padding-top: 12px;
+}
+
+.richDetails summary {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.commandDeepDive {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+}
+
+.commandDeepDive h3 {
+  color: var(--text);
+  font-size: 0.9rem;
+  margin: 8px 0 0;
+}
+
+.argumentList {
+  display: grid;
+  gap: 7px;
+}
+
+.argumentItem {
+  align-items: start;
+  background: #09182a;
+  border-left: 2px solid var(--accent);
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(100px, 0.55fr) 1fr;
+  padding: 9px 10px;
+}
+
+.argumentItem code {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.argumentItem span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.pitfallBox {
+  background: #2a2119;
+  border: 1px solid #735b35;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.pitfallBox strong {
+  color: #ffc857;
+  font-size: 0.8rem;
+}
+
+.pitfallBox p {
+  color: #d4bd91;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  margin: 7px 0 0;
+}
+
+.commandLinks {
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.commandLinks a {
+  color: var(--accent);
+  font-size: 0.78rem;
+  text-decoration: none;
+}
+
+.commandLinks a:hover {
+  text-decoration: underline;
 }
 
 .commandDetails summary {
