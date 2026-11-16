@@ -1615,6 +1615,142 @@ input {
   max-width: 900px;
 }
 
+.labHints {
+  background: #10243a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 18px 0;
+  padding: 14px 16px;
+}
+
+.labHints > summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.hintList {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.hintItem {
+  background: #09182a;
+  border-left: 2px solid #6f8092;
+  padding: 9px 11px;
+}
+
+.hintItem[open] {
+  border-left-color: var(--accent);
+}
+
+.hintItem summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.hintItem p {
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 8px 0 0;
+}
+
+.snifferTable {
+  font-family: "Courier New", monospace;
+}
+
+.snifferHeader,
+.snifferRow {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 55px 1fr 180px;
+  padding: 8px 0;
+}
+
+.snifferHeader {
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+}
+
+.snifferRow {
+  border-bottom: 1px solid #18304a;
+  color: #78a7b3;
+  font-size: 0.72rem;
+}
+
+.snifferRow strong {
+  color: var(--accent);
+}
+
+.snifferRow small {
+  color: #ffc857;
+  font-size: 0.65rem;
+}
+
+.byteChanged {
+  background: #80621f;
+  border-radius: 3px;
+  color: #fff1bd;
+  padding: 2px;
+}
+
+.sessionBadge {
+  background: #09182a;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.75rem;
+  padding: 8px;
+}
+
+.sessionBadge strong {
+  color: var(--accent);
+}
+
+.keyExtractionForm {
+  align-items: end;
+  background: #10243a;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr auto;
+  margin-top: 14px;
+  padding: 14px;
+}
+
+.keyExtractionForm label {
+  color: var(--muted);
+  display: grid;
+  font-size: 0.8rem;
+  gap: 7px;
+}
+
+.idsLog {
+  background: #050c14;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  gap: 5px;
+  margin-top: 14px;
+  max-height: 180px;
+  overflow: auto;
+  padding: 12px;
+}
+
+.idsLog .level {
+  margin-bottom: 4px;
+}
+
+.idsLog code {
+  color: #9dc5ff;
+  font-size: 0.7rem;
+}
+
 .icsimWorkspace {
   display: grid;
   gap: 18px;

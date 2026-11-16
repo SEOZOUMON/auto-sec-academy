@@ -6,7 +6,16 @@ import type { LabDefinition } from "../../data/labs";
 const assets = ["Bus CAN critique", "TCU télématique", "Firmware Steer-by-Wire"];
 const threats = ["Usurpation", "Rejeu", "Déni de service", "Accès firmware"];
 const impacts = ["Safety", "Financial", "Operational", "Privacy"];
-const controls = ["AUTOSAR SecOC", "Pare-feu passerelle", "IDS CAN"];
+const controls = [
+  "AUTOSAR SecOC (MAC)",
+  "Pare-feu passerelle (Gateway Firewall)",
+  "IDS/IPS temporel sur bus CAN",
+  "Secure Boot & Signature OTA UNECE R156",
+  "Obfuscation des IDs CAN dans le code",
+  "Chiffrement XOR statique sans gestion de clés",
+  "Désactivation complète du port OBD-II en usine",
+];
+const correctControls = controls.slice(0, 4);
 
 export default function TARAWorkspace({ onValidated }: { lab: LabDefinition; onValidated: () => void }) {
   const [asset, setAsset] = useState(assets[0]);
@@ -15,7 +24,9 @@ export default function TARAWorkspace({ onValidated }: { lab: LabDefinition; onV
   const [feasibility, setFeasibility] = useState(3);
   const [selectedControls, setSelectedControls] = useState<string[]>([]);
   const risk = useMemo(() => Math.min(5, Math.max(1, Math.round((feasibility + (impact === "Safety" ? 2 : 1)) / 1.3))), [feasibility, impact]);
-  const complete = selectedControls.length === 3 && risk >= 3;
+  const complete = selectedControls.length === 4
+    && selectedControls.every((control) => correctControls.includes(control))
+    && risk >= 3;
 
   function toggleControl(control: string) {
     setSelectedControls((current) => current.includes(control) ? current.filter((item) => item !== control) : [...current, control]);
@@ -38,8 +49,8 @@ export default function TARAWorkspace({ onValidated }: { lab: LabDefinition; onV
         <label>Faisabilité : {feasibility}/5<input type="range" min="1" max="5" value={feasibility} onChange={(event) => setFeasibility(Number(event.target.value))} /></label>
       </div>
       <div className={`riskScore risk-${risk}`}><span>Risque calculé</span><strong>{risk}/5</strong><small>{risk >= 4 ? "Critique" : risk >= 3 ? "Important" : "Modéré"}</small></div>
-      <div className="controlsCard"><p className="level">CONTRE-MESURES RECOMMANDÉES</p>{controls.map((control) => <label className="controlChoice" key={control}><input checked={selectedControls.includes(control)} onChange={() => toggleControl(control)} type="checkbox" />{control}</label>)}</div>
-      <button className="primaryButton" disabled={!complete} onClick={onValidated} type="button">{complete ? "Valider l’analyse TARA" : "Sélectionne les trois contre-mesures"}</button>
+      <div className="controlsCard"><p className="level">CONTRE-MESURES · 4 BONNES RÉPONSES</p>{controls.map((control) => <label className="controlChoice" key={control}><input checked={selectedControls.includes(control)} onChange={() => toggleControl(control)} type="checkbox" />{control}</label>)}</div>
+      <button className="primaryButton" disabled={!complete} onClick={onValidated} type="button">{complete ? "Valider l’analyse TARA" : "Sélectionne exactement les 4 contrôles pertinents"}</button>
       <p className="feedback">Scénario : {asset} · menace {threat} · impact {impact} · faisabilité {feasibility}/5.</p>
     </section>
   );
