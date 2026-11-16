@@ -212,6 +212,52 @@ h3 {
   margin: 0;
 }
 
+.dbcBitMatrix {
+  background: #07111f;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 12px;
+}
+
+.dbcBitMatrix strong,
+.dbcBitMatrix small {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.dbcByteHeaders,
+.dbcBits {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(28px, 1fr));
+  min-width: 260px;
+}
+
+.dbcByteHeaders span {
+  color: var(--muted);
+  font-size: 0.58rem;
+  text-align: center;
+}
+
+.dbcBit {
+  background: #0e2238;
+  border: 1px solid #1c3b55;
+  color: #8ba7b5;
+  font-family: "Courier New", monospace;
+  font-size: 0.68rem;
+  padding: 6px 2px;
+  text-align: center;
+}
+
+.dbcBit.covered {
+  background: #14544f;
+  border-color: var(--accent);
+  color: #b7fff2;
+  font-weight: 800;
+}
+
 h1 {
   font-size: clamp(2.5rem, 7vw, 5rem);
   line-height: 1.02;
@@ -1834,6 +1880,24 @@ input {
   justify-content: space-between;
 }
 
+.dbcImportButton {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.68rem;
+  padding: 7px 9px;
+}
+
+.dbcImportButton:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dbcImportButton input {
+  display: none;
+}
+
 .dbcToolbar strong,
 .dbcDecode strong {
   color: var(--accent);
@@ -2201,13 +2265,16 @@ input {
 
 .terminalHeader {
   gap: 12px;
+  font-size: 0.78rem;
+  white-space: nowrap;
 }
 
 .terminalHeaderActions {
   align-items: center;
   display: flex;
-  gap: 7px;
+  gap: 0.4rem;
   margin-left: auto;
+  white-space: nowrap;
 }
 
 .terminalCopy {

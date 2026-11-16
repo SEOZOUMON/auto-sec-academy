@@ -143,9 +143,76 @@ function extractRawBits(data: string, startBit: number, length: number, endian: 
   if (endian === "@1+") {
     for (let bit = 0; bit < length; bit += 1) value |= ((bytes[Math.floor((startBit + bit) / 8)] ?? 0) >> ((startBit + bit) % 8) & 1) << bit;
   } else {
-    for (let bit = 0; bit < length; bit += 1) value = (value << 1) | ((bytes[Math.floor((startBit + bit) / 8)] ?? 0) >> (7 - ((startBit + bit) % 8)) & 1);
+    let byteIndex = Math.floor(startBit / 8);
+    let bitIndex = startBit % 8;
+    for (let bit = 0; bit < length; bit += 1) {
+      value = (value << 1) | ((bytes[byteIndex] ?? 0) >> bitIndex & 1);
+      if (bitIndex === 0) {
+        byteIndex -= 1;
+        bitIndex = 7;
+      } else {
+        bitIndex -= 1;
+      }
+    }
   }
   return value;
+}
+
+function decodeSignal(frame: Frame, signal: DbcSignal) {
+  const raw = extractRawBits(frame.data, signal.startBit, signal.length, signal.endian);
+  return Math.min(signal.max, Math.max(signal.min, raw * signal.factor + signal.offset));
+}
+
+function signalCoversBit(bit: number, signal: DbcSignal) {
+  if (signal.endian === "@1+") return bit >= signal.startBit && bit < signal.startBit + signal.length;
+  let byteIndex = Math.floor(signal.startBit / 8);
+  let bitIndex = signal.startBit % 8;
+  for (let index = 0; index < signal.length; index += 1) {
+    if (byteIndex * 8 + bitIndex === bit) return true;
+    if (bitIndex === 0) {
+      byteIndex -= 1;
+      bitIndex = 7;
+    } else {
+      bitIndex -= 1;
+    }
+  }
+  return false;
+}
+
+function decodeFrame(frame: Frame, signals: DbcSignal[]) {
+  const decoded = signals
+    .filter((signal) => normalizeHex(signal.id) === frame.id)
+    .map((signal) => `${signal.name}: ${decodeSignal(frame, signal).toFixed(2)} ${signal.unit}`.trim())
+    .join(" · ");
+  return decoded ? `  -->  ${decoded}` : "";
+}
+
+function parseDbc(text: string): DbcSignal[] {
+  const signals: DbcSignal[] = [];
+  let currentId = "";
+  text.split(/\r?\n/).forEach((line) => {
+    const message = line.match(/^\s*BO_\s+(\d+)\s+/);
+    if (message) {
+      currentId = normalizeHex(Number(message[1]).toString(16));
+      return;
+    }
+    const signal = line.match(/^\s*SG_\s+([A-Za-z_][\w]*)\s*:\s*(\d+)\|(\d+)@([01])([+-])\s*\(([-+0-9.eE]+),([-+0-9.eE]+)\)\s*\[([-+0-9.eE]+)\|([-+0-9.eE]+)\]\s*"([^"]*)"/);
+    if (signal && currentId) {
+      signals.push({
+        name: signal[1],
+        id: currentId,
+        startBit: Number(signal[2]),
+        length: Number(signal[3]),
+        endian: signal[4] === "1" ? "@1+" : "@0+",
+        factor: Number(signal[6]),
+        offset: Number(signal[7]),
+        min: Number(signal[8]),
+        max: Number(signal[9]),
+        unit: signal[10],
+      });
+    }
+  });
+  return signals;
 }
 
 function dbcText(signals: DbcSignal[]) {
@@ -196,12 +263,11 @@ export default function ICSimWorkspace({
   const [progress, setProgress] = useState({ observed: false, injected: false, objective: false });
   const [validated, setValidated] = useState(false);
   const [leftTab, setLeftTab] = useState<"cluster" | "dbc">("cluster");
-  const [dbcSignals, setDbcSignals] = useState<DbcSignal[]>([
-    { name: "VehicleSpeed", id: "244", startBit: 16, length: 16, endian: "@1+", factor: 0.01, offset: 0, min: 0, max: 240, unit: "km/h" },
-  ]);
-  const [dbcDraft, setDbcDraft] = useState<DbcSignal>({ name: "NewSignal", id: "188", startBit: 0, length: 8, endian: "@1+", factor: 1, offset: 0, min: 0, max: 255, unit: "" });
+  const [dbcSignals, setDbcSignals] = useState<DbcSignal[]>([]);
+  const [dbcDraft, setDbcDraft] = useState<DbcSignal>({ name: "VitesseVehicule", id: "0x244", startBit: 16, length: 16, endian: "@0+", factor: 0.01, offset: 0, min: 0, max: 250, unit: "km/h" });
   const [importedFile, setImportedFile] = useState("");
   const [bridgeState, setBridgeState] = useState<"disconnected" | "connected">("disconnected");
+  const [dbcDump, setDbcDump] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const terminalRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -211,6 +277,8 @@ export default function ICSimWorkspace({
   const validatedRef = useRef(false);
   const terminalSelectionRef = useRef<HTMLDivElement>(null);
   const bridgeRef = useRef<WebSocket | null>(null);
+  const dbcSignalsRef = useRef<DbcSignal[]>([]);
+  const dbcDumpRef = useRef(false);
   const lastAttack188Ref = useRef(0);
   const attackBlinkActiveRef = useRef(false);
 
@@ -267,13 +335,21 @@ export default function ICSimWorkspace({
     snifferRowsRef.current[frame.id] = frame.data;
     setSnifferRows((current) => ({ ...current, [frame.id]: frame.data }));
     setCaptureLog((current) => [...current, frame]);
-    if (persist) setTerminalLines((current) => [...current, formatFrame(frame)]);
+    if (persist) setTerminalLines((current) => [...current, `${formatFrame(frame)}${dbcDumpRef.current ? decodeFrame(frame, dbcSignalsRef.current) : ""}`]);
     if (highlight) {
       setHighlightedBytes((current) => ({ ...current, [frame.id]: changed }));
       window.setTimeout(() => setHighlightedBytes((current) => ({ ...current, [frame.id]: [] })), 2000);
     }
     handleReaderFrame(frame);
   }, [handleReaderFrame]);
+
+  useEffect(() => {
+    dbcSignalsRef.current = dbcSignals;
+  }, [dbcSignals]);
+
+  useEffect(() => {
+    dbcDumpRef.current = dbcDump;
+  }, [dbcDump]);
 
   const applyFrame = useCallback((id: string, rawData: string) => {
     const normalized = normalizeHex(id);
@@ -371,6 +447,7 @@ export default function ICSimWorkspace({
     timerRef.current = null;
     scriptTimerRef.current = null;
     setCaptureMode(null);
+    setDbcDump(false);
     setReaderActive(false);
     setScriptActive(false);
     setBashActive(false);
@@ -582,6 +659,7 @@ export default function ICSimWorkspace({
       }
       const match = input.match(/vcan0,([0-9A-Fa-f]+):7FF/i);
       setFilterId(match ? normalizeHex(match[1]) : null);
+      setDbcDump(/\s--dbc(?:\s|$)/i.test(input));
       setCaptureMode("candump");
       setReaderActive(false);
       append(input.includes("-l") ? "Capture active avec journalisation dans candump.log." : "Capture active sur vcan0.");
@@ -594,6 +672,7 @@ export default function ICSimWorkspace({
         return;
       }
       setCaptureMode("sniffer");
+      setDbcDump(false);
       setFilterId(null);
       append("cansniffer actif · les octets modifiés restent en surbrillance 2 secondes.");
       return;
@@ -686,13 +765,24 @@ export default function ICSimWorkspace({
   };
 
   const exportDbc = () => {
-    const blob = new Blob([dbcText(dbcSignals)], { type: "application/octet-stream" });
+    const signals = dbcSignals.length ? dbcSignals : addDraftSignal();
+    if (!signals.length) return;
+    const blob = new Blob([dbcText(signals)], { type: "application/octet-stream" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = "autosec-signals.dbc";
     anchor.click();
     URL.revokeObjectURL(url);
+  };
+
+  const importDbc = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const imported = parseDbc(await file.text());
+    setDbcSignals(imported);
+    append(`[import] ${file.name}: ${imported.length} signal(s) DBC chargé(s).`);
+    event.target.value = "";
   };
 
   const importLog = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -710,17 +800,30 @@ export default function ICSimWorkspace({
     event.target.value = "";
   };
 
+  const addDraftSignal = () => {
+    const name = dbcDraft.name.trim().replace(/\s+/g, "_").replace(/[^A-Za-z0-9_]/g, "_").replace(/^[^A-Za-z_]+/, "");
+    if (!name || dbcDraft.startBit < 0 || dbcDraft.startBit > 63 || dbcDraft.length < 1 || dbcDraft.length > 32) return [];
+    const signal = { ...dbcDraft, name, id: normalizeHex(dbcDraft.id) };
+    setDbcSignals((current) => {
+      const existing = current.findIndex((item) => item.id === signal.id && item.name === signal.name);
+      if (existing < 0) return [...current, signal];
+      return current.map((item, index) => index === existing ? signal : item);
+    });
+    return [signal];
+  };
+
   const addDbcSignal = () => {
-    if (!dbcDraft.name.trim() || dbcDraft.startBit < 0 || dbcDraft.startBit > 63 || dbcDraft.length < 1 || dbcDraft.length > 32) return;
-    setDbcSignals((current) => [...current, { ...dbcDraft, name: dbcDraft.name.trim(), id: normalizeHex(dbcDraft.id) }]);
+    addDraftSignal();
   };
 
   const decodedSignals = dbcSignals.map((signal) => {
     const frame = [...captureLog].reverse().find((item) => item.id === normalizeHex(signal.id));
     if (!frame) return { signal, value: null };
-    const raw = extractRawBits(frame.data, signal.startBit, signal.length, signal.endian);
-    return { signal, value: Math.min(signal.max, Math.max(signal.min, raw * signal.factor + signal.offset)) };
+    return { signal, value: decodeSignal(frame, signal) };
   });
+
+  const selectedFrame = [...captureLog].reverse().find((frame) => frame.id === normalizeHex(dbcDraft.id));
+  const selectedBytes = (selectedFrame?.data ?? "").split(" ").map((byte) => Number.parseInt(byte, 16) || 0);
 
   const steps = useMemo(() => {
     const objective = lab.scenarioType === "icsim_recon"
@@ -769,19 +872,33 @@ export default function ICSimWorkspace({
         </> : <div className="dbcEditor">
           <div className="dbcToolbar">
             <strong>Définitions de signaux CAN</strong>
+            <label className="dbcImportButton">Importer .dbc
+              <input accept=".dbc" onChange={(event) => void importDbc(event)} type="file" />
+            </label>
             <button className="secondaryButton" onClick={exportDbc} type="button">Exporter fichier .dbc</button>
           </div>
           <div className="dbcForm">
             {(["name", "id", "startBit", "length", "factor", "offset", "min", "max", "unit"] as const).map((field) => (
-              <label key={field}>{field === "id" ? "Arbitration ID" : field}
+              <label key={field}>{{ name: "Nom du signal", id: "ID CAN (Hex)", startBit: "Bit de départ (0-63)", length: "Longueur (bits)", factor: "Facteur (Scale)", offset: "Décalage (Offset)", min: "Min", max: "Max", unit: "Unité" }[field]}
                 <input value={dbcDraft[field]} onChange={(event) => setDbcDraft((current) => ({ ...current, [field]: ["startBit", "length"].includes(field) ? Number(event.target.value) : ["factor", "offset", "min", "max"].includes(field) ? Number(event.target.value) : event.target.value }))} />
               </label>
             ))}
-            <label>Endianness<select value={dbcDraft.endian} onChange={(event) => setDbcDraft((current) => ({ ...current, endian: event.target.value as DbcSignal["endian"] }))}><option value="@1+">@1+ Little-Endian</option><option value="@0+">@0+ Big-Endian</option></select></label>
+            <label>Format (Endianness)<select value={dbcDraft.endian} onChange={(event) => setDbcDraft((current) => ({ ...current, endian: event.target.value as DbcSignal["endian"] }))}><option value="@0+">@0+ Big-Endian (Motorola)</option><option value="@1+">@1+ Little-Endian (Intel)</option></select></label>
             <button className="primaryButton" onClick={addDbcSignal} type="button">Ajouter le signal</button>
           </div>
           <div className="dbcSignalList">{dbcSignals.map((signal, index) => <div className="dbcSignal" key={`${signal.name}-${index}`}><code>{signal.name}</code><span>0x{signal.id} · {signal.startBit}|{signal.length}{signal.endian} · ({signal.factor},{signal.offset}) · {signal.unit || "sans unité"}</span><button className="terminalStop" onClick={() => setDbcSignals((current) => current.filter((_, itemIndex) => itemIndex !== index))} type="button">Retirer</button></div>)}</div>
-          <div className="dbcDecode"><strong>Aperçu de décodage temps réel</strong>{decodedSignals.map(({ signal, value }) => <p key={signal.name}><code>{signal.name}</code> = {value === null ? "— aucune trame" : `${value.toFixed(2)} ${signal.unit}`}</p>)}</div>
+          <div className="dbcDecode"><strong>Aperçu de décodage temps réel</strong>{decodedSignals.map(({ signal, value }, index) => <p key={`${signal.id}-${signal.name}-${index}`}><code>{signal.name}</code> = {value === null ? "— aucune trame" : `${value.toFixed(2)} ${signal.unit}`}</p>)}</div>
+          <div className="dbcBitMatrix">
+            <strong>Matrice de la dernière trame · ID {normalizeHex(dbcDraft.id)}</strong>
+            <div className="dbcByteHeaders">{Array.from({ length: 8 }, (_, index) => <span key={index}>Octet {index}</span>)}</div>
+            <div className="dbcBits">{Array.from({ length: 64 }, (_, bit) => {
+              const byteIndex = Math.floor(bit / 8);
+              const bitIndex = bit % 8;
+              const covered = signalCoversBit(bit, dbcDraft);
+              return <span className={covered ? "dbcBit covered" : "dbcBit"} key={bit}>{selectedBytes[byteIndex] === undefined ? "·" : ((selectedBytes[byteIndex] >> (7 - bitIndex)) & 1)}</span>;
+            })}</div>
+            <small>Bits couverts par le signal : {dbcDraft.startBit} à {dbcDraft.startBit + dbcDraft.length - 1} · valeur brute et physique affichées ci-dessus.</small>
+          </div>
           <label className="logImport">Importer candump.log
             <input accept=".log,.txt,.asc" onChange={(event) => void importLog(event)} type="file" />
           </label>
