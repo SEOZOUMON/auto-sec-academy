@@ -16,6 +16,9 @@ type ScriptState = {
   remaining: number | null;
   count: number;
 };
+type CleanupAction =
+  | { type: "send"; id: string; data: string }
+  | { type: "print"; text: string };
 
 const snifferIds = ["102", "188", "19B", "244", "320", "410"];
 const doorNames = ["AV G", "AV D", "AR G", "AR D"];
@@ -92,6 +95,26 @@ function extractPrints(code: string) {
   return [...code.matchAll(/print\s*\(\s*["'`](.*?)["'`]\s*\)/g)].map((match) => match[1]);
 }
 
+function extractCleanupActions(code: string): CleanupAction[] {
+  const lines = code.split(/\r?\n/);
+  const actions: Array<CleanupAction & { order: number }> = [];
+
+  lines.forEach((line, index) => {
+    const block = line.match(/^(\s*)(?:finally|except\s+KeyboardInterrupt)\s*:/i);
+    if (!block) return;
+    const blockIndent = block[1].length;
+    for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
+      const current = lines[cursor];
+      if (current.trim() && current.search(/\S/) <= blockIndent) break;
+      const sends = extractCanSends(current);
+      sends.forEach((send) => actions.push({ ...send, type: "send", order: cursor }));
+      extractPrints(current).forEach((text) => actions.push({ type: "print", text, order: cursor }));
+    }
+  });
+
+  return actions.sort((left, right) => left.order - right.order).map(({ order: _order, ...action }) => action);
+}
+
 export default function ICSimWorkspace({
   lab,
   onValidated,
@@ -135,24 +158,12 @@ export default function ICSimWorkspace({
   const scriptRef = useRef<ScriptState | null>(null);
   const validatedRef = useRef(false);
   const terminalSelectionRef = useRef<HTMLDivElement>(null);
+  const lastAttack188Ref = useRef(0);
+  const attackBlinkActiveRef = useRef(false);
 
   const append = useCallback((lines: string | string[]) => {
     setTerminalLines((current) => [...current, ...(Array.isArray(lines) ? lines : [lines])]);
   }, []);
-
-  const stopProcess = useCallback((showInterrupt = true) => {
-    if (timerRef.current !== null) window.clearInterval(timerRef.current);
-    if (scriptTimerRef.current !== null) window.clearInterval(scriptTimerRef.current);
-    timerRef.current = null;
-    scriptTimerRef.current = null;
-    setCaptureMode(null);
-    setReaderActive(false);
-    setScriptActive(false);
-    setBashActive(false);
-    setScriptName(null);
-    scriptRef.current = null;
-    if (showInterrupt) append("^C");
-  }, [append]);
 
   const markObservation = useCallback(() => {
     if (captureMode) setProgress((current) => ({ ...current, observed: true }));
@@ -239,6 +250,16 @@ export default function ICSimWorkspace({
       data: data.toUpperCase().match(/.{1,2}/g)?.join(" ") ?? data.toUpperCase(),
       source,
     };
+    if (frame.id === "188") {
+      const mode = frame.data.replace(/\s/g, "").slice(0, 2);
+      const attackSource = source === "student" || source === "python" || source === "bash" || source === "replay";
+      if (attackSource) {
+        attackBlinkActiveRef.current = mode !== "00";
+        lastAttack188Ref.current = Date.now();
+      } else if (source === "driver" && mode === "00") {
+        attackBlinkActiveRef.current = false;
+      }
+    }
     applyFrame(frame.id, frame.data);
     recordFrame(frame, source === "student" || source === "replay" || source === "python", true);
     if (injection) {
@@ -247,6 +268,39 @@ export default function ICSimWorkspace({
     }
     return frame;
   }, [applyFrame, checkObjective, recordFrame]);
+
+  const stopProcess = useCallback((showInterrupt = true) => {
+    const activeScript = scriptRef.current;
+    if (activeScript) {
+      const cleanup = extractCleanupActions(activeScript.code);
+      cleanup.forEach((action) => {
+        if (action.type === "send") emit(action.id, action.data, "python", false);
+        else append(action.text);
+      });
+      if (cleanup.length) append(`[python3] nettoyage d’interruption exécuté pour ${activeScript.name}`);
+    }
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    if (scriptTimerRef.current !== null) window.clearInterval(scriptTimerRef.current);
+    timerRef.current = null;
+    scriptTimerRef.current = null;
+    setCaptureMode(null);
+    setReaderActive(false);
+    setScriptActive(false);
+    setBashActive(false);
+    setScriptName(null);
+    scriptRef.current = null;
+    if (showInterrupt) append("^C");
+  }, [append, emit]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!attackBlinkActiveRef.current || Date.now() - lastAttack188Ref.current <= 1500) return;
+      attackBlinkActiveRef.current = false;
+      append("[BCM] aucune trame 0x188 depuis 1,5 s · reprise du contrôle légitime");
+      emit("188", "00000000", "bcm", false);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [append, emit]);
 
   useEffect(() => {
     if (!captureMode && !readerActive) return;
@@ -487,18 +541,18 @@ export default function ICSimWorkspace({
     markObservation();
     if (action === "accelerate" || action === "brake") {
       const next = Math.max(0, Math.min(240, speed + (action === "accelerate" ? 20 : -20)));
-      emit("244", `0000${Math.round(next * 100).toString(16).padStart(4, "0")}`, "student");
+      emit("244", `0000${Math.round(next * 100).toString(16).padStart(4, "0")}`, "driver");
       return;
     }
     if (action === "left" || action === "right") {
       const next = blink === action ? null : action;
-      emit("188", next === "left" ? "01000000" : next === "right" ? "02000000" : "00000000", "student");
+      emit("188", next === "left" ? "01000000" : next === "right" ? "02000000" : "00000000", "driver");
       return;
     }
-    if (action === "hazard") emit("188", blink === "hazard" ? "00000000" : "03000000", "student");
-    if (action === "stopBlink") emit("188", "00000000", "student");
-    if (action === "lockAll") emit("19B", "00000000", "student");
-    if (action === "unlockAll") emit("19B", "0000000F", "student");
+    if (action === "hazard") emit("188", blink === "hazard" ? "00000000" : "03000000", "driver");
+    if (action === "stopBlink") emit("188", "00000000", "driver");
+    if (action === "lockAll") emit("19B", "00000000", "driver");
+    if (action === "unlockAll") emit("19B", "0000000F", "driver");
   };
 
   const toggleDoor = (index: number) => {
@@ -506,7 +560,7 @@ export default function ICSimWorkspace({
     const next = [...doors] as DoorState;
     next[index] = !next[index];
     const mask = next.reduce((value, unlocked, bit) => value | (unlocked ? 1 << bit : 0), 0);
-    emit("19B", `000000${mask.toString(16).padStart(2, "0")}`, "student");
+    emit("19B", `000000${mask.toString(16).padStart(2, "0")}`, "driver");
   };
 
   const resetVehicle = () => {
