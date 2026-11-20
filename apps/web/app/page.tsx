@@ -5,11 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { curriculumModules } from "../data/curriculum";
 import RoadmapTree from "../components/RoadmapTree";
-import { getLocalProgress, type LocalProgress } from "../lib/storage";
+import { getLocalProgress, syncFromSupabase, type LocalProgress } from "../lib/storage";
 
 const domains = [
-  { label: "Réseaux", ids: ["n1-architecture-ee", "n1-can-fondamentaux", "n1-diagnostic"] },
-  { label: "Normes / TARA", ids: ["n2-normes", "n2-unece", "n2-tara"] },
+  { label: "Réseaux", ids: ["n1-architecture-ee", "n1-can-fondamentaux", "n1-diagnostic", "n1-lin-flexray-ethernet", "n1-gateway-segmentation"] },
+  { label: "Normes / TARA", ids: ["n2-normes", "n2-unece", "n2-tara", "n2-incident-csms"] },
   { label: "Offensive", ids: ["n3-linux", "n3-socketcan", "n3-attacks"] },
   { label: "Hardware / Reverse", ids: ["n4-interfaces", "n4-firmware", "n4-secureboot"] },
   { label: "SIL / HIL", ids: ["n5-secoc", "n5-ids", "n5-validation"] },
@@ -20,6 +20,13 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    void syncFromSupabase().then((synced) => {
+      if (synced) {
+        const refreshed: Record<string, LocalProgress> = {};
+        for (const item of getLocalProgress()) refreshed[item.moduleId] = item;
+        setProgress(refreshed);
+      }
+    });
     setProgress(Object.fromEntries(getLocalProgress().map((item) => [item.moduleId, item])));
     setLoaded(true);
   }, []);
