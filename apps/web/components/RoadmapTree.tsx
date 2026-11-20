@@ -38,9 +38,12 @@ const nodeMeta: Record<string, { specialty: RoadmapNode["specialty"]; labId: num
   "n1-architecture-ee": { specialty: "Réseaux & Diagnostic", labId: 1 },
   "n1-can-fondamentaux": { specialty: "Réseaux & Diagnostic", labId: 1 },
   "n1-diagnostic": { specialty: "Réseaux & Diagnostic", labId: 2 },
+  "n1-lin-flexray-ethernet": { specialty: "Réseaux & Diagnostic", labId: 2 },
+  "n1-gateway-segmentation": { specialty: "Réseaux & Diagnostic", labId: 2 },
   "n2-normes": { specialty: "Normes & TARA", labId: 2 },
   "n2-unece": { specialty: "Normes & TARA", labId: 2 },
   "n2-tara": { specialty: "Normes & TARA", labId: 2 },
+  "n2-incident-csms": { specialty: "Normes & TARA", labId: 2 },
   "n3-linux": { specialty: "Pentest & Reverse", labId: 1 },
   "n3-socketcan": { specialty: "Pentest & Reverse", labId: 1 },
   "n3-attacks": { specialty: "Pentest & Reverse", labId: 3 },
@@ -53,8 +56,8 @@ const nodeMeta: Record<string, { specialty: RoadmapNode["specialty"]; labId: num
 };
 
 const stages = [
-  { title: "Étape 1/5 · De Zéro — Fondations", ids: ["n1-architecture-ee", "n1-can-fondamentaux", "n1-diagnostic"] },
-  { title: "Étapes 2–3/5 · Gouvernance & Pratique", ids: ["n2-normes", "n2-unece", "n2-tara", "n3-linux", "n3-socketcan", "n3-attacks"] },
+  { title: "Étape 1/5 · De Zéro — Fondations", ids: ["n1-architecture-ee", "n1-can-fondamentaux", "n1-diagnostic", "n1-lin-flexray-ethernet", "n1-gateway-segmentation"] },
+  { title: "Étapes 2–3/5 · Gouvernance & Pratique", ids: ["n2-normes", "n2-unece", "n2-tara", "n2-incident-csms", "n3-linux", "n3-socketcan", "n3-attacks"] },
   { title: "Étape 4/5 · Hardware & Firmware", ids: ["n4-interfaces", "n4-firmware", "n4-secureboot"] },
   { title: "Étape 5/5 · Convergence Expert", ids: ["n5-secoc", "n5-ids", "n5-validation"] },
 ];
@@ -137,7 +140,12 @@ export default function RoadmapTree({
       </div>
 
       <div className="roadmapTree">
-        {stages.map((stage, stageIndex) => (
+        {stages.map((stage, stageIndex) => {
+          const matchingIds = stage.ids.filter((id) => visible(getNode(id)));
+          if (matchingIds.length === 0) return null;
+          const colA = stage.ids.slice(0, 4).filter((id) => visible(getNode(id)));
+          const colB = stage.ids.slice(4).filter((id) => visible(getNode(id)));
+          return (
           <section className={`roadmapStage stage${stageIndex + 1}`} key={stage.title}>
             <div className="stageMarker">{String(stageIndex + 1).padStart(2, "0")}</div>
             <div className="stageContent">
@@ -145,20 +153,24 @@ export default function RoadmapTree({
               <div className={`roadmapBranch ${stageIndex === 1 ? "parallelBranch" : ""}`}>
                 {stageIndex === 1 ? (
                   <>
-                    <div className="branchColumn">
-                      <span className="branchLabel">A · Gouvernance & Conformité</span>
-                      {stage.ids.slice(0, 3).map((id) => {
-                        const node = getNode(id);
-                        return visible(node) && <RoadmapCard key={id} node={node} status={statusOf(progress, id)} onOpen={setSelected} />;
-                      })}
-                    </div>
-                    <div className="branchColumn">
-                      <span className="branchLabel">B · Pratique & Offensive</span>
-                      {stage.ids.slice(3).map((id) => {
-                        const node = getNode(id);
-                        return visible(node) && <RoadmapCard key={id} node={node} status={statusOf(progress, id)} onOpen={setSelected} />;
-                      })}
-                    </div>
+                    {colA.length > 0 && (
+                      <div className="branchColumn">
+                        <span className="branchLabel">A · Gouvernance & Conformité</span>
+                        {colA.map((id) => {
+                          const node = getNode(id);
+                          return <RoadmapCard key={id} node={node} status={statusOf(progress, id)} onOpen={setSelected} />;
+                        })}
+                      </div>
+                    )}
+                    {colB.length > 0 && (
+                      <div className="branchColumn">
+                        <span className="branchLabel">B · Pratique & Offensive</span>
+                        {colB.map((id) => {
+                          const node = getNode(id);
+                          return <RoadmapCard key={id} node={node} status={statusOf(progress, id)} onOpen={setSelected} />;
+                        })}
+                      </div>
+                    )}
                   </>
                 ) : (
                   stage.ids.map((id) => {
@@ -169,7 +181,8 @@ export default function RoadmapTree({
               </div>
             </div>
           </section>
-        ))}
+          );
+        })}
       </div>
 
       {selected && (

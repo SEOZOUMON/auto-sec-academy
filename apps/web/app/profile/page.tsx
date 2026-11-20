@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { curriculumModules } from "../../data/curriculum";
 import { labs } from "../../data/labs";
-
+import { getLocalProgress, getValidatedFlags, syncFromSupabase } from "../../lib/storage";
 type CertificateConfig = {
   fullName: string;
   institution: string;
@@ -32,8 +33,12 @@ export default function ProfilePage() {
 
   const [showCertificateBuilder, setShowCertificateBuilder] = useState(false);
   const [savedNotice, setSavedNotice] = useState("");
+  const [accountEmail, setAccountEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [securityFeedback, setSecurityFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [validatedFlags, setValidatedFlags] = useState<string[]>([]);
-  const [completedModuleIds, setCompletedModuleIds] = useState<number[]>([]);
+  const [completedModuleIds, setCompletedModuleIds] = useState<string[]>([]);
 
   useEffect(() => {
     try {
@@ -47,44 +52,17 @@ export default function ProfilePage() {
         }));
       }
 
-      // Récupération des flags validés
-      const collectedFlags = new Set<string>();
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i);
-        if (!key) continue;
-        const val = window.localStorage.getItem(key) ?? "";
-        const matches = val.match(/FLAG\{[^}]+\}/g);
-        if (matches) matches.forEach((f) => collectedFlags.add(f));
-      }
-      setValidatedFlags([...collectedFlags]);
-
-      // Récupération des modules complétés
-      const completed = new Set<number>();
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i);
-        if (!key || !key.toLowerCase().includes("progress")) continue;
-        try {
-          const parsed = JSON.parse(window.localStorage.getItem(key) ?? "{}");
-          if (Array.isArray(parsed)) {
-            parsed.forEach((item) => {
-              if (item?.status === "completed" && typeof item.module_id === "number") {
-                completed.add(item.module_id);
-              }
-            });
-          } else if (parsed && typeof parsed === "object") {
-            Object.entries(parsed).forEach(([k, v]) => {
-              const entry = v as { status?: string };
-              if (entry?.status === "completed" || v === "completed" || v === true) {
-                const num = Number(k);
-                if (!Number.isNaN(num)) completed.add(num);
-              }
-            });
-          }
-        } catch {
-          // Ignorer les entrées non JSON
-        }
-      }
-      setCompletedModuleIds([...completed]);
+      const refreshProfileData = () => {
+        setValidatedFlags(getValidatedFlags());
+        const done = getLocalProgress()
+          .filter((item) => item.status === "completed" || item.status === "mastered")
+          .map((item) => item.moduleId);
+        setCompletedModuleIds([...new Set(done)]);
+      };
+      refreshProfileData();
+      void syncFromSupabase().then((ok) => {
+        if (ok) refreshProfileData();
+      });
     } catch {
       // Fallback silencieux
     }
@@ -100,7 +78,7 @@ export default function ProfilePage() {
     [completedLabs]
   );
 
-  const totalModulesCount = 15;
+  const totalModulesCount = curriculumModules.length;
   const globalPercent = Math.min(
     100,
     Math.round(
@@ -205,7 +183,7 @@ export default function ProfilePage() {
 
   return (
     <main className="container">
-      <style>{`
+<style>{`
         @media print {
           @page {
             size: A4 portrait;
@@ -814,6 +792,6 @@ export default function ProfilePage() {
           </div>
         )}
       </section>
-    </main>
+      </main>
   );
 }
