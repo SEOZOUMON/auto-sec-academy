@@ -105,6 +105,63 @@ function LinuxTerminal({ lease }: { lease: Lease }) {
   );
 }
 
+type Indicator = "off" | "left" | "right" | "hazard";
+
+const indicatorStatus: Record<Indicator, string> = {
+  off: "Clignotants éteints",
+  left: "Clignotant gauche actif",
+  right: "Clignotant droit actif",
+  hazard: "Feux de détresse actifs",
+};
+
+function ManualDrivingControls() {
+  const [{ speed, started }, setMotion] = useState({ speed: 0, started: false });
+  const [indicator, setIndicator] = useState<Indicator>("off");
+  const rpm = started ? 850 + speed * 28 : 0;
+
+  function changeSpeed(step: number) {
+    setMotion((previous) => {
+      const next = Math.max(0, Math.min(240, previous.speed + step));
+      return { speed: next, started: previous.started || next > 0 };
+    });
+  }
+
+  function toggleIndicator(next: Exclude<Indicator, "off">) {
+    setIndicator((previous) => previous === next ? "off" : next);
+  }
+
+  return (
+    <section className={styles.driving} aria-labelledby="linux-driving-title">
+      <h4 id="linux-driving-title">Conduite manuelle</h4>
+      <div className={styles.gauges} aria-live="polite">
+        <div aria-label="Vitesse en conduite manuelle">
+          <span>Vitesse</span><strong>{speed}</strong><small>km/h</small>
+        </div>
+        <div aria-label="Régime en conduite manuelle">
+          <span>Compte-tours</span><strong>{rpm}</strong><small>tr/min</small>
+        </div>
+      </div>
+      <p className={styles.drivingIndicators} role="status">
+        <span aria-hidden="true" data-active={indicator === "left" || indicator === "hazard"}>◀</span>
+        {indicatorStatus[indicator]}
+        <span aria-hidden="true" data-active={indicator === "right" || indicator === "hazard"}>▶</span>
+      </p>
+      <div className={styles.drivingActions} role="group" aria-label="Commandes de conduite">
+        <button className="secondaryButton" type="button" onClick={() => changeSpeed(20)}>Accélérer</button>
+        <button className="secondaryButton" type="button" onClick={() => changeSpeed(-20)}>Freiner / Décélérer</button>
+        <button className="secondaryButton" type="button" aria-pressed={indicator === "left"}
+          onClick={() => toggleIndicator("left")}>Clignotant gauche</button>
+        <button className="secondaryButton" type="button" aria-pressed={indicator === "right"}
+          onClick={() => toggleIndicator("right")}>Clignotant droit</button>
+        <button className="secondaryButton" type="button" aria-pressed={indicator === "hazard"}
+          onClick={() => toggleIndicator("hazard")}>Feux de détresse</button>
+        <button className="secondaryButton" type="button" disabled={indicator === "off"}
+          onClick={() => setIndicator("off")}>Arrêter les clignotants</button>
+      </div>
+    </section>
+  );
+}
+
 function SyntheticDashboard({ labId, position }: { labId: LinuxLabId; position: DashboardPosition | null }) {
   const profile = labId === 1 ? undefined : profiles[labId];
   const samples: Sample[] = profile?.samples ?? defaultSamples;
@@ -150,6 +207,7 @@ function SyntheticDashboard({ labId, position }: { labId: LinuxLabId; position: 
           }} />
         </label>
       </div>
+      <ManualDrivingControls />
     </section>
   );
 }
