@@ -4,10 +4,13 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
+from dotenv import dotenv_values
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.requests import HTTPConnection
 
 SECRET_KEY = os.getenv("AUTH_SECRET_KEY") or secrets.token_urlsafe(48)
 if len(SECRET_KEY.encode("utf-8")) < 32:
@@ -18,6 +21,21 @@ TOKEN_EXPIRATION_HOURS = 24
 HASH_ALGORITHM = "pbkdf2_sha256"
 HASH_ITERATIONS = 600_000
 bearer_session = HTTPBearer(auto_error=False)
+member_cookie = "autosec-member"
+web_env = Path(__file__).resolve().parents[2] / "web" / ".env.local"
+member_secret = os.getenv("AUTOSEC_SESSION_SECRET") or dotenv_values(web_env).get("AUTOSEC_SESSION_SECRET")
+
+
+def web_member(connection: HTTPConnection) -> str | None:
+    token = connection.cookies.get(member_cookie)
+    if not member_secret or len(member_secret.encode()) < 32 or not token or len(token) > 512:
+        return None
+    try:
+        claims = jwt.decode(token, member_secret, algorithms=["HS256"], audience=member_cookie,
+                            options={"require": ["sub", "exp", "aud"]})
+        return claims["sub"]
+    except jwt.PyJWTError:
+        return None
 
 
 def hash_password(password: str) -> str:
@@ -94,3 +112,13 @@ def require_session(
 def require_account(user_id: int, session_user_id: int = Depends(require_session)) -> None:
     if user_id != session_user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accès refusé")
+
+
+def require_course_member(
+    connection: HTTPConnection,
+    response: Response,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_session),
+) -> None:
+    if web_member(connection) is None:
+        require_session(credentials)
+    response.headers["Cache-Control"] = "private, no-store"

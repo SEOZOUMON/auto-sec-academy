@@ -1,82 +1,41 @@
-"use client";
-
 import Link from "next/link";
-import RoadmapTree from "../components/RoadmapTree";
-import { curriculum, curriculumModules } from "../data/curriculum";
-import { useLearningProgress } from "../lib/learningSession";
-import styles from "./Parcours.module.css";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { memberCookie, memberFromCookie } from "../lib/memberSession";
+import styles from "./Accueil.module.css";
 
-export default function Home() {
-  const { accountId, snapshot, refresh } = useLearningProgress();
-  const progress = Object.fromEntries((snapshot?.progress ?? []).map((entry) => [entry.moduleId, entry]));
-  const passedQuizzes = snapshot
-    ? new Set(snapshot.quizScores.filter((quiz) => quiz.passed).map((quiz) => quiz.moduleId))
-    : null;
-
-  const inProgress = curriculumModules
-    .filter((module) => progress[module.id]?.status === "in_progress" && !passedQuizzes?.has(module.id))
-    .sort((first, second) => progress[second.id].updatedAt.localeCompare(progress[first.id].updatedAt));
-  const nextModule = inProgress[0] ?? curriculumModules.find((module) =>
-    !passedQuizzes?.has(module.id) && !["completed", "mastered"].includes(progress[module.id]?.status ?? ""),
-  ) ?? curriculumModules.find((module) => !passedQuizzes?.has(module.id));
-  const nextLevel = curriculum.find((level) => level.level === nextModule?.level);
-  const passedCount = curriculumModules.filter((module) => passedQuizzes?.has(module.id)).length;
-  const percentage = Math.round((passedCount / curriculumModules.length) * 100);
+export default async function Home() {
+  if (memberFromCookie((await cookies()).get(memberCookie)?.value)) redirect("/parcours");
 
   return (
-    <main className={`container ${styles.page}`}>
-      <header className={styles.heading}>
-        <h1>Parcours</h1>
-        <p>Apprends à analyser, sécuriser et valider les systèmes embarqués automobiles.</p>
-      </header>
-
-      <section className={styles.overview} aria-label="Tableau de bord de progression" aria-busy={passedQuizzes === null}>
-        <div className={styles.resume}>
-          <p className={styles.context}>{nextLevel?.label ?? "Parcours de formation"}</p>
-          <h2>{passedQuizzes === null ? "Chargement de ta progression" : nextModule?.title ?? "Tous les quiz sont réussis"}</h2>
-          {passedQuizzes !== null && nextModule && (
-            <>
-              <p className={styles.courseInfo}>{nextModule.lessons.length} leçons · {nextModule.estimatedMinutes} min estimées</p>
-              <Link className="primaryButton" href={`/modules/${nextModule.id}`}>
-                {inProgress[0] ? "Reprendre le module" : passedCount ? "Ouvrir le prochain module" : "Commencer le parcours"}
-              </Link>
-            </>
-          )}
-          {passedQuizzes !== null && !nextModule && <a className="secondaryButton" href="#roadmap">Revoir la carte des modules</a>}
+    <main className={styles.home}>
+      <section className={styles.hero} aria-labelledby="accueil-titre">
+        <p className={styles.category}>Cybersécurité automobile</p>
+        <h1 id="accueil-titre">Apprends à sécuriser les véhicules connectés</h1>
+        <p className={styles.intro}>
+          Comprends comment les systèmes embarqués communiquent, apprends à repérer les anomalies
+          et entraîne-toi à justifier tes conclusions sur des cas concrets.
+        </p>
+        <div className={styles.actions}>
+          <Link className="primaryButton" href="/auth?mode=signup">Créer mon compte gratuit</Link>
+          <Link className="secondaryButton" href="/auth?mode=login">Me connecter</Link>
         </div>
-        <div className={styles.summary}>
-          <h2>Quiz réussis</h2>
-          <p className={styles.stat}><strong>{passedQuizzes === null ? "—" : passedCount}</strong> / {curriculumModules.length}</p>
-          {passedQuizzes !== null && <progress max={curriculumModules.length} value={passedCount} aria-label="Quiz réussis dans le parcours" />}
-          <p>{passedQuizzes === null ? "Progression en cours de lecture" : `${percentage} % du parcours évalué`}</p>
-        </div>
+        <p className={styles.access}>Connecte-toi pour découvrir les cours et accéder aux laboratoires.</p>
       </section>
-
-      <section className={styles.levelSection} aria-labelledby="levels-heading">
-        <h2 id="levels-heading">Progression par niveau</h2>
-        <div className={styles.levels}>
-          {curriculum.map((level) => {
-            const passed = level.modules.filter((module) => passedQuizzes?.has(module.id)).length;
-            return (
-              <a key={level.id} className={styles.level} href={`#${level.id}`}>
-                <span>Niveau {level.level}</span>
-                <strong>{level.label}</strong>
-                {passedQuizzes !== null && <progress max={level.modules.length} value={passed} aria-label={`Quiz réussis au niveau ${level.level}`} />}
-                <span>{passedQuizzes === null ? "—" : `${passed} / ${level.modules.length} quiz`}</span>
-              </a>
-            );
-          })}
-        </div>
-      </section>
-
-      <section id="roadmap" className={styles.map} aria-labelledby="roadmap-heading">
-        <h2 id="roadmap-heading">Carte des modules</h2>
-        <RoadmapTree
-          accountId={accountId}
-          onProgressChange={refresh}
-          progress={progress}
-        />
-      </section>
+      <div className={styles.benefits}>
+        <section>
+          <h2>Apprends à ton rythme</h2>
+          <p>Avance dans un parcours progressif, des fondamentaux à l’analyse de systèmes embarqués.</p>
+        </section>
+        <section>
+          <h2>Entraîne-toi dans ton navigateur</h2>
+          <p>Travaille sur des traces, des mesures et des dossiers d’enquête dans des ateliers pratiques.</p>
+        </section>
+        <section>
+          <h2>Mesure tes progrès</h2>
+          <p>Valide tes acquis, retrouve tes résultats et reprends ton parcours à tout moment.</p>
+        </section>
+      </div>
     </main>
   );
 }

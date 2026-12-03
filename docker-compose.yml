@@ -20,6 +20,7 @@ services:
       context: ./apps/api
     environment:
       DATABASE_URL: postgresql+psycopg://auto_sec:auto_sec_dev@db:5432/auto_sec_academy
+      AUTOSEC_SESSION_SECRET: ${AUTOSEC_SESSION_SECRET:-}
     ports:
       - "8000:8000"
     volumes:
@@ -33,6 +34,7 @@ services:
       context: ./apps/web
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
+      AUTOSEC_SESSION_SECRET: ${AUTOSEC_SESSION_SECRET:-}
     ports:
       - "3000:3000"
     volumes:

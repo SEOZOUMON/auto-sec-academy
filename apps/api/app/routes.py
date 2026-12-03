@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.auth import create_access_token, hash_password, require_account, require_session, verify_password
+from app.auth import create_access_token, hash_password, require_account, require_course_member, require_session, verify_password
 import hashlib
 from app.models import (
     LearningPath,
@@ -134,7 +134,7 @@ def create_user(payload: UserCreate, db: Session = Depends(get_db)) -> User:
     return user
 
 
-@router.get("/paths", response_model=list[LearningPathResponse])
+@router.get("/paths", response_model=list[LearningPathResponse], dependencies=[Depends(require_course_member)])
 def list_learning_paths(db: Session = Depends(get_db)) -> list[dict]:
     statement = (
         select(LearningPath)
@@ -157,7 +157,7 @@ def list_learning_paths(db: Session = Depends(get_db)) -> list[dict]:
     ]
 
 
-@router.get("/commands", response_model=list[CommandResponse])
+@router.get("/commands", response_model=list[CommandResponse], dependencies=[Depends(require_course_member)])
 def list_commands(
     category: str | None = None,
     search: str | None = None,
@@ -177,7 +177,7 @@ def list_commands(
     return db.scalars(statement).all()
 
 
-@router.get("/labs", response_model=list[LabResponse])
+@router.get("/labs", response_model=list[LabResponse], dependencies=[Depends(require_course_member)])
 def list_labs(db: Session = Depends(get_db)) -> list[Lab]:
     return db.scalars(
         select(Lab)
@@ -186,7 +186,7 @@ def list_labs(db: Session = Depends(get_db)) -> list[Lab]:
     ).all()
 
 
-@router.get("/labs/{lab_id}", response_model=LabResponse)
+@router.get("/labs/{lab_id}", response_model=LabResponse, dependencies=[Depends(require_course_member)])
 def get_lab(lab_id: int, db: Session = Depends(get_db)) -> Lab:
     lab = db.get(Lab, lab_id)
     if not lab or not lab.is_published:
@@ -253,7 +253,7 @@ def submit_lab_flag(
     }
 
 
-@router.get("/modules/{module_id}", response_model=ModuleDetailResponse)
+@router.get("/modules/{module_id}", response_model=ModuleDetailResponse, dependencies=[Depends(require_course_member)])
 def get_module(module_id: int, db: Session = Depends(get_db)) -> Module:
     module = db.scalar(
         select(Module)
@@ -265,7 +265,7 @@ def get_module(module_id: int, db: Session = Depends(get_db)) -> Module:
     return module
 
 
-@router.get("/modules/{module_id}/quiz", response_model=QuizResponse)
+@router.get("/modules/{module_id}/quiz", response_model=QuizResponse, dependencies=[Depends(require_course_member)])
 def get_quiz(module_id: int, db: Session = Depends(get_db)):
     module = db.scalar(
         select(Module)

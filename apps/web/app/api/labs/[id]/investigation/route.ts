@@ -1,8 +1,20 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { memberCookie, memberFromCookie } from "../../../../../lib/memberSession";
 import { getInvestigation, gradeInvestigation, publicInvestigation } from "../../../../../data/labInvestigations/grading";
 import type { SubmittedCheck } from "../../../../../data/labInvestigations/types";
 
 type Context = { params: Promise<{ id: string }> };
+
+async function isMember() {
+  return Boolean(memberFromCookie((await cookies()).get(memberCookie)?.value));
+}
+
+function unauthenticated() {
+  return NextResponse.json({ error: "Connecte-toi pour accéder à la mission." }, {
+    status: 401, headers: { "Cache-Control": "private, no-store" },
+  });
+}
 
 async function lookup(context: Context) {
   const { id } = await context.params;
@@ -26,11 +38,13 @@ function isEntry(value: unknown): value is SubmittedCheck {
 }
 
 export async function GET(_request: Request, context: Context) {
+  if (!(await isMember())) return unauthenticated();
   const mission = await lookup(context);
   return mission ? NextResponse.json(publicInvestigation(mission)) : missing();
 }
 
 export async function POST(request: Request, context: Context) {
+  if (!(await isMember())) return unauthenticated();
   const mission = await lookup(context);
   if (!mission) return missing();
 
