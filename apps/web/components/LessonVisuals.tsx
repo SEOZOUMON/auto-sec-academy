@@ -41,7 +41,7 @@ function resolveVariant(lessonId: string): VisualVariant {
 }
 
 const captions: Record<VisualVariant, string> = {
-  "ee-arch": "Figure — Architecture Électrique/Électronique (E/E) zonale avec passerelle centrale (CGW) et isolation des domaines critiques",
+  "ee-arch": "Exemple de lecture d’une topologie E/E par domaines avec passerelle. Les liaisons et contrôles dépendent de l’architecture du véhicule.",
   "can-wave": "Figure — Chronogramme différentiel physique CAN_H / CAN_L (bit dominant 0 vs récessif 1) et terminaisons 120 Ω",
   "can-frame": "Figure — Anatomie bit-à-bit d’une trame CAN 2.0A Standard (ID 11 bits, arbitrage CSMA/CR, CRC-15 et bit ACK)",
   "uds-seq": "Figure — Diagramme de séquence diagnostique ISO 14229 (UDS) : Session étendue 0x10 et Challenge-Response 0x27 Seed & Key",
@@ -92,13 +92,13 @@ export default function LessonVisual({ lessonId }: { lessonId: string }) {
               {/* Central Gateway */}
               <rect x="295" y="88" width="170" height="74" rx="8" fill="#0f2942" stroke="#22d3ee" strokeWidth="2" />
               <text x="380" y="116" fill="#f8fafc" fontSize="13" fontWeight="700" textAnchor="middle">Passerelle CGW</text>
-              <text x="380" y="135" fill="#38bdf8" fontSize="10" textAnchor="middle">Firewall · Routage · HSM</text>
-              <text x="380" y="150" fill="#94a3b8" fontSize="9.5" textAnchor="middle">IDPS Embarqué</text>
+              <text x="380" y="135" fill="#38bdf8" fontSize="10" textAnchor="middle">Routage des flux</text>
+              <text x="380" y="150" fill="#94a3b8" fontSize="9.5" textAnchor="middle">Contrôles selon configuration</text>
 
               {/* Left: Powertrain & Chassis */}
               <rect x="24" y="42" width="190" height="58" rx="6" fill="#132318" stroke="#84cc16" strokeWidth="1.5" />
-              <text x="119" y="65" fill="#bef264" fontSize="11.5" fontWeight="700" textAnchor="middle">Domaine Powertrain (ASIL-D)</text>
-              <text x="119" y="83" fill="#cbd5e1" fontSize="10" textAnchor="middle">ECM Moteur · BMS · ABS/ESP</text>
+              <text x="119" y="65" fill="#bef264" fontSize="11.5" fontWeight="700" textAnchor="middle">Groupe motopropulseur</text>
+              <text x="119" y="83" fill="#cbd5e1" fontSize="10" textAnchor="middle">Gestion moteur ou batterie</text>
               <line x1="214" y1="71" x2="295" y2="110" stroke="#84cc16" strokeWidth="2" />
               <text x="252" y="82" fill="#84cc16" fontSize="9" textAnchor="middle">CAN-FD</text>
 

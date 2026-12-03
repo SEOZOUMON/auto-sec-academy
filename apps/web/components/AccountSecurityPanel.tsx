@@ -7,6 +7,7 @@ import {
   AuthSession,
   getActiveSession,
   logoutAccount,
+  mapUserToSession,
   updateAccountCredentials,
 } from "../lib/auth";
 import { supabase } from "../lib/supabase";
@@ -168,9 +169,9 @@ export default function AccountSecurityPanel() {
         }
       });
 
-      const { data: listener } = supabase.auth.onAuthStateChange(async () => {
-        const updated = await getActiveSession();
+      const { data: listener } = supabase.auth.onAuthStateChange((_event, authSession) => {
         if (!active) return;
+        const updated = authSession ? mapUserToSession(authSession.user) : null;
         setSession(updated);
         if (updated) {
           setFullName(updated.fullName);

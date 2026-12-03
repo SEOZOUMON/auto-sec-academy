@@ -6,6 +6,7 @@
 node_modules/
 .next/
 dist/
+*.tsbuildinfo
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -14,3 +15,4 @@ __pycache__/
 venv/
 
 postgres_data/
+/apps/api/dev.db*

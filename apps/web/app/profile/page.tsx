@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { curriculumModules } from "../../data/curriculum";
 import { labs } from "../../data/labs";
-import { getLocalProgress, getValidatedFlags, syncFromSupabase } from "../../lib/storage";
+import { useLearningProgress } from "../../lib/learningSession";
+
 type CertificateConfig = {
   fullName: string;
   institution: string;
@@ -20,6 +21,8 @@ const todayFormatted = () =>
     month: "long",
     year: "numeric",
   });
+
+const emptyFlags: string[] = [];
 
 export default function ProfilePage() {
   const [config, setConfig] = useState<CertificateConfig>({
@@ -37,8 +40,11 @@ export default function ProfilePage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [securityFeedback, setSecurityFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const [validatedFlags, setValidatedFlags] = useState<string[]>([]);
-  const [completedModuleIds, setCompletedModuleIds] = useState<string[]>([]);
+  const { snapshot } = useLearningProgress();
+  const validatedFlags = snapshot?.flags ?? emptyFlags;
+  const completedModuleIds = new Set((snapshot?.progress ?? [])
+    .filter((item) => item.status === "completed" || item.status === "mastered")
+    .map((item) => item.moduleId));
 
   useEffect(() => {
     try {
@@ -51,18 +57,6 @@ export default function ProfilePage() {
           issueDate: parsed.issueDate || todayFormatted(),
         }));
       }
-
-      const refreshProfileData = () => {
-        setValidatedFlags(getValidatedFlags());
-        const done = getLocalProgress()
-          .filter((item) => item.status === "completed" || item.status === "mastered")
-          .map((item) => item.moduleId);
-        setCompletedModuleIds([...new Set(done)]);
-      };
-      refreshProfileData();
-      void syncFromSupabase().then((ok) => {
-        if (ok) refreshProfileData();
-      });
     } catch {
       // Fallback silencieux
     }
@@ -82,7 +76,7 @@ export default function ProfilePage() {
   const globalPercent = Math.min(
     100,
     Math.round(
-      ((completedModuleIds.length + completedLabs.length) /
+      ((completedModuleIds.size + completedLabs.length) /
         (totalModulesCount + labs.length)) *
         100
     )
@@ -239,8 +233,8 @@ export default function ProfilePage() {
           type="button"
         >
           {showCertificateBuilder
-            ? "Masquer l'éditeur d'attestation"
-            : "Personnaliser & Télécharger l'Attestation (PDF)"}
+            ? "Masquer l’éditeur de relevé"
+            : "Personnaliser et télécharger le relevé (PDF)"}
         </button>
       </div>
 
@@ -255,10 +249,14 @@ export default function ProfilePage() {
             border: "1px solid rgba(34, 211, 238, 0.4)",
           }}
         >
-          <p className="eyebrow">ÉDITEUR D&apos;ATTESTATION OFFICIELLE</p>
+          <p className="eyebrow">RELEVÉ DE PROGRESSION</p>
           <h2>Personnaliser les informations du document</h2>
           <p style={{ opacity: 0.85, marginBottom: "1rem" }}>
             Modifie librement les champs ci-dessous. Laisse un champ facultatif vide si tu ne souhaites pas qu&apos;il apparaisse sur le PDF.
+          </p>
+          <p>
+            Ce relevé résume ta progression sur la plateforme. Pour obtenir un lien vérifié par le serveur,
+            termine le <Link href="/labs/11">TP SIL/IDS</Link>.
           </p>
 
           <form
@@ -350,7 +348,7 @@ export default function ProfilePage() {
               onClick={handlePrintCertificate}
               type="button"
             >
-              Imprimer / Exporter uniquement l&apos;Attestation (PDF)
+              Imprimer ou exporter le relevé (PDF)
             </button>
             <small style={{ opacity: 0.75 }}>
               Astuce PDF : dans la fenêtre d&apos;impression, décoche « En-têtes et pieds de page » pour un rendu vierge sans URL.
@@ -426,7 +424,7 @@ export default function ProfilePage() {
                   color: "#0f172a",
                 }}
               >
-                Attestation de Compétences Pratiques
+                Relevé de progression pratique
               </h2>
               {config.specialty.trim() && (
                 <p

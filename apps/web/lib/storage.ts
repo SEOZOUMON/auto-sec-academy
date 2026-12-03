@@ -1,5 +1,5 @@
 import type { CurriculumModule } from "../data/curriculum";
-import { supabase } from "./supabase";
+import { supabase, updateProgressMetadata } from "./supabase";
 
 export type LocalProgress = {
   moduleId: string;
@@ -22,9 +22,43 @@ const baseQuizKey = "auto-sec-quiz-scores";
 const baseFlagsKey = "auto-sec-validated-flags";
 const activeUidKey = "auto-sec-active-uid";
 
-function scopedKey(base: string): string {
-  if (typeof window === "undefined") return base;
-  const uid = window.localStorage.getItem(activeUidKey);
+function getLocalProgressAccount(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(activeUidKey);
+  } catch {
+    return null;
+  }
+}
+
+export function setLocalProgressAccount(uid: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (uid) window.localStorage.setItem(activeUidKey, uid);
+    else window.localStorage.removeItem(activeUidKey);
+  } catch {
+    // Le navigateur peut bloquer le stockage local.
+  }
+}
+
+export function isLocalProgressAccount(uid: string | null) {
+  return typeof window !== "undefined" && getLocalProgressAccount() === uid;
+}
+
+function lessonReadsKey(moduleId: string, uid: string | null) {
+  return `autosec-read-lessons-v2:${uid ? `user:${uid}` : "guest"}:${moduleId}`;
+}
+
+export function getLocalLessonReads(moduleId: string, uid: string | null): string[] {
+  return readRawKey<string>(lessonReadsKey(moduleId, uid));
+}
+
+export function saveLocalLessonReads(moduleId: string, uid: string | null, lessons: string[]) {
+  window.localStorage.setItem(lessonReadsKey(moduleId, uid), JSON.stringify(lessons));
+}
+
+function scopedKey(base: string, accountId?: string | null): string {
+  const uid = accountId === undefined ? getLocalProgressAccount() : accountId;
   return uid ? `${base}-${uid}` : base;
 }
 
@@ -32,54 +66,53 @@ function readRawKey<T>(exactKey: string): T[] {
   if (typeof window === "undefined") return [];
   try {
     const value = window.localStorage.getItem(exactKey);
-    return value ? (JSON.parse(value) as T[]) : [];
+    const parsed = value ? JSON.parse(value) : null;
+    return Array.isArray(parsed) ? parsed as T[] : [];
   } catch {
     return [];
   }
 }
 
-function read<T>(baseKey: string): T[] {
-  if (typeof window === "undefined") return [];
-  const primary = readRawKey<T>(scopedKey(baseKey));
-  if (primary.length > 0) return primary;
-  // Fallback sur l'ancienne clé non préfixée si présente
-  return readRawKey<T>(baseKey);
+function read<T>(baseKey: string, accountId?: string | null): T[] {
+  return readRawKey<T>(scopedKey(baseKey, accountId));
 }
 
-function write<T>(baseKey: string, value: T[]) {
+function write<T>(baseKey: string, value: T[], accountId: string | null) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(scopedKey(baseKey), JSON.stringify(value));
+  window.localStorage.setItem(scopedKey(baseKey, accountId), JSON.stringify(value));
 }
 
-async function pushAllToSupabase() {
-  if (!supabase) return;
-  try {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) return;
-    window.localStorage.setItem(activeUidKey, data.user.id);
-    await supabase.auth.updateUser({
-      data: {
-        autosec_progress: getLocalProgress(),
-        autosec_quiz_scores: getLocalQuizScores(),
-        autosec_flags: getValidatedFlags(),
-      },
-    });
-  } catch {
-    // Fallback local conservé hors ligne
+function mergeByModule<T extends { moduleId: string }>(
+  remote: T[],
+  local: T[],
+  preferCandidate: (candidate: T, current: T) => boolean,
+): T[] {
+  const byModule = new Map<string, T>();
+  for (const candidate of [...remote, ...local]) {
+    const current = byModule.get(candidate.moduleId);
+    if (!current || preferCandidate(candidate, current)) byModule.set(candidate.moduleId, candidate);
   }
+  return [...byModule.values()];
 }
 
-export async function syncFromSupabase(): Promise<boolean> {
-  if (!supabase || typeof window === "undefined") return false;
-  try {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) {
-      window.localStorage.removeItem(activeUidKey);
-      return false;
-    }
+function preferQuizScore(candidate: LocalQuizScore, current: LocalQuizScore): boolean {
+  if (candidate.passed !== current.passed) return candidate.passed;
+  if (candidate.score !== current.score) return candidate.score > current.score;
+  return candidate.updatedAt > current.updatedAt;
+}
 
-    const uid = data.user.id;
-    window.localStorage.setItem(activeUidKey, uid);
+function sameEntries<T>(original: T[], merged: T[]): boolean {
+  return original.length === merged.length && original.every((item, index) => item === merged[index]);
+}
+
+async function mergeAccountProgress(accountId: string): Promise<boolean> {
+  if (!supabase || !isLocalProgressAccount(accountId)) return false;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session || !isLocalProgressAccount(accountId)) return false;
+
+    const { data, error } = await supabase.auth.getUser(session.access_token);
+    if (error || data.user?.id !== accountId || !isLocalProgressAccount(accountId)) return false;
 
     const meta = (data.user.user_metadata ?? {}) as {
       autosec_progress?: LocalProgress[];
@@ -87,53 +120,28 @@ export async function syncFromSupabase(): Promise<boolean> {
       autosec_flags?: string[];
     };
 
-    // Fusionner : distant Supabase + clé utilisateur + ancienne clé locale non préfixée
-    const legacyProg = readRawKey<LocalProgress>(baseProgressKey);
-    const scopedProg = readRawKey<LocalProgress>(`${baseProgressKey}-${uid}`);
     const remoteProg = Array.isArray(meta.autosec_progress) ? meta.autosec_progress : [];
-
-    const progMap = new Map<string, LocalProgress>();
-    for (const item of [...remoteProg, ...legacyProg, ...scopedProg]) {
-      const existing = progMap.get(item.moduleId);
-      if (!existing || item.updatedAt > existing.updatedAt) {
-        progMap.set(item.moduleId, item);
-      }
-    }
-    const mergedProg = [...progMap.values()];
-    write(baseProgressKey, mergedProg);
-
-    const legacyQuiz = readRawKey<LocalQuizScore>(baseQuizKey);
-    const scopedQuiz = readRawKey<LocalQuizScore>(`${baseQuizKey}-${uid}`);
     const remoteQuiz = Array.isArray(meta.autosec_quiz_scores) ? meta.autosec_quiz_scores : [];
-
-    const quizMap = new Map<string, LocalQuizScore>();
-    for (const item of [...remoteQuiz, ...legacyQuiz, ...scopedQuiz]) {
-      const existing = quizMap.get(item.moduleId);
-      if (!existing || item.score > existing.score || item.updatedAt > existing.updatedAt) {
-        quizMap.set(item.moduleId, item);
-      }
-    }
-    const mergedQuiz = [...quizMap.values()];
-    write(baseQuizKey, mergedQuiz);
-
-    const legacyFlags = readRawKey<string>(baseFlagsKey);
-    const scopedFlags = readRawKey<string>(`${baseFlagsKey}-${uid}`);
     const remoteFlags = Array.isArray(meta.autosec_flags) ? meta.autosec_flags : [];
-    const mergedFlags = [...new Set([...remoteFlags, ...legacyFlags, ...scopedFlags])];
-    write(baseFlagsKey, mergedFlags);
+
+    const mergedProg = mergeByModule(remoteProg, getLocalProgress(accountId),
+      (candidate, current) => candidate.updatedAt > current.updatedAt);
+    const mergedQuiz = mergeByModule(remoteQuiz, getLocalQuizScores(accountId), preferQuizScore);
+    const mergedFlags = [...new Set([...remoteFlags, ...getValidatedFlags(accountId)])];
+    write(baseProgressKey, mergedProg, accountId);
+    write(baseQuizKey, mergedQuiz, accountId);
+    write(baseFlagsKey, mergedFlags, accountId);
 
     if (
-      mergedProg.length !== remoteProg.length ||
-      mergedQuiz.length !== remoteQuiz.length ||
-      mergedFlags.length !== remoteFlags.length
+      !sameEntries(remoteProg, mergedProg) ||
+      !sameEntries(remoteQuiz, mergedQuiz) ||
+      !sameEntries(remoteFlags, mergedFlags)
     ) {
-      await supabase.auth.updateUser({
-        data: {
-          autosec_progress: mergedProg,
-          autosec_quiz_scores: mergedQuiz,
-          autosec_flags: mergedFlags,
-        },
-      });
+      await updateProgressMetadata(session.access_token, {
+        autosec_progress: mergedProg,
+        autosec_quiz_scores: mergedQuiz,
+        autosec_flags: mergedFlags,
+      }).catch(() => undefined);
     }
 
     return true;
@@ -142,8 +150,16 @@ export async function syncFromSupabase(): Promise<boolean> {
   }
 }
 
-export function getLocalProgress(): LocalProgress[] {
-  return read<LocalProgress>(baseProgressKey);
+let pendingSync = Promise.resolve(false);
+
+export function syncFromSupabase(accountId = getLocalProgressAccount()): Promise<boolean> {
+  if (!supabase || !accountId) return Promise.resolve(false);
+  pendingSync = pendingSync.then(() => mergeAccountProgress(accountId));
+  return pendingSync;
+}
+
+export function getLocalProgress(accountId?: string | null): LocalProgress[] {
+  return read<LocalProgress>(baseProgressKey, accountId);
 }
 
 export function getRoadmapStatus(moduleId: string): RoadmapStatus {
@@ -156,54 +172,59 @@ export function getRoadmapStatus(moduleId: string): RoadmapStatus {
 export function saveRoadmapStatus(moduleId: string, status: RoadmapStatus) {
   return saveLocalProgress({
     moduleId,
-    status: status === "mastered" ? "mastered" : status,
+    status,
     progressPercent: status === "mastered" ? 100 : status === "in_progress" ? 25 : 0,
   });
 }
 
 export function saveLocalProgress(progress: Omit<LocalProgress, "updatedAt">) {
+  const accountId = getLocalProgressAccount();
   const next = {
     ...progress,
     updatedAt: new Date().toISOString(),
   };
-  const values = getLocalProgress().filter((item) => item.moduleId !== progress.moduleId);
-  write(baseProgressKey, [...values, next]);
-  void pushAllToSupabase();
+  const values = getLocalProgress(accountId).filter((item) => item.moduleId !== progress.moduleId);
+  write(baseProgressKey, [...values, next], accountId);
+  void syncFromSupabase(accountId);
   return next;
 }
 
-export function getLocalQuizScores(): LocalQuizScore[] {
-  return read<LocalQuizScore>(baseQuizKey);
+export function getLocalQuizScores(accountId?: string | null): LocalQuizScore[] {
+  return read<LocalQuizScore>(baseQuizKey, accountId);
 }
 
 export function saveLocalQuizScore(score: Omit<LocalQuizScore, "updatedAt">) {
+  const accountId = getLocalProgressAccount();
   const next = {
     ...score,
     updatedAt: new Date().toISOString(),
   };
-  const values = getLocalQuizScores().filter((item) => item.moduleId !== score.moduleId);
-  write(baseQuizKey, [...values, next]);
-  void pushAllToSupabase();
+  const scores = getLocalQuizScores(accountId);
+  const previous = scores.find((item) => item.moduleId === next.moduleId);
+  if (previous && !preferQuizScore(next, previous)) return previous;
+  const values = scores.filter((item) => item.moduleId !== next.moduleId);
+  write(baseQuizKey, [...values, next], accountId);
+  void syncFromSupabase(accountId);
   return next;
 }
 
-export function getValidatedFlags(): string[] {
-  return read<string>(baseFlagsKey);
+export function getValidatedFlags(accountId?: string | null): string[] {
+  return read<string>(baseFlagsKey, accountId);
 }
 
 export function saveValidatedFlag(flag: string) {
-  const values = new Set(getValidatedFlags());
+  const accountId = getLocalProgressAccount();
+  const values = new Set(getValidatedFlags(accountId));
   values.add(flag);
-  write(baseFlagsKey, [...values]);
-  void pushAllToSupabase();
+  write(baseFlagsKey, [...values], accountId);
+  void syncFromSupabase(accountId);
 }
 
-export function hasValidatedFlag(flag: string) {
-  return getValidatedFlags().includes(flag);
+export function hasValidatedFlag(flag: string, accountId?: string | null) {
+  return getValidatedFlags(accountId).includes(flag);
 }
 
 export async function syncLabFlag(labId: number, flag: string) {
-  void pushAllToSupabase();
   const userId = getStoredUserId();
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
   if (!userId || !apiUrl) return;
@@ -228,7 +249,6 @@ export async function syncProgress(
   module: CurriculumModule,
   progress: LocalProgress,
 ) {
-  void pushAllToSupabase();
   const userId = getStoredUserId();
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
   if (!userId || !apiUrl) return;

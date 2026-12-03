@@ -1,0 +1,60 @@
+.guide {
+  display: grid;
+  gap: 16px;
+  margin: 24px 0;
+  scroll-margin-top: 88px;
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.guide h2, .guide h3, .guide p {
+  margin: 0;
+}
+
+.guide h2 {
+  scroll-margin-top: 88px;
+}
+
+.guide h3 {
+  margin-bottom: 6px;
+}
+
+.guide p, .details li {
+  line-height: 1.65;
+}
+
+.objective {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.exercise {
+  border-left: 3px solid var(--accent);
+  padding-left: 14px;
+}
+
+.details {
+  margin: 8px 0;
+  color: var(--muted);
+}
+
+.details summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.details > p, .details ul {
+  margin: 8px 0;
+}
+
+.details a {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.guide > a {
+  justify-self: start;
+}

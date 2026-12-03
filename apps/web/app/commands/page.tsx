@@ -3,6 +3,26 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { commands } from "../../data/commands";
+import { captureDbc, practiceCaptureLog } from "../../data/canCapture";
+import { diagnosticLog } from "../../data/diagnosticTrace";
+import { linPracticeCsv } from "../../data/linSchedule";
+import { flexRayCsv } from "../../data/flexRayTrace";
+import { ethernetPcapDownload } from "../../data/ethernetCapture";
+import { doipTraceText } from "../../data/doipTrace";
+import { gatewayJournal } from "../../data/gatewayPolicy";
+import { taraWorksheet } from "../../data/taraEvidence";
+import { uneceEvidenceTemplate } from "../../data/uneceEvidence";
+import { incidentWorksheet } from "../../data/incidentCsms";
+import { interfaceWorksheet } from "../../data/interfaceAgreement";
+import { linuxTriageReport } from "../../data/linuxTriage";
+import { socketcanLog } from "../../data/socketcanAudit";
+import { canAnomalyWorksheet } from "../../data/canAnomalies";
+import { interfaceReviewWorksheet } from "../../data/interfaceReview";
+import { firmwareReviewWorksheet, firmwareSample, firmwareSampleName } from "../../data/firmwareReview";
+import { bootReviewWorksheet } from "../../data/bootReview";
+import { secocReviewWorksheet } from "../../data/secocReview";
+import { idsReviewCsv } from "../../data/idsReview";
+import { silValidationWorksheet } from "../../data/silValidationWorksheet";
 
 type RawRecord = Record<string, unknown>;
 
@@ -150,6 +170,174 @@ export default function CommandsPage() {
       <Link className="backLink" href="/">
         ← Retour à la roadmap
       </Link>
+
+      <section className="labInstructions" id="dossier-validation-sil" style={{ scrollMarginTop: 88 }} aria-labelledby="dossier-validation-sil-title">
+        <h2 id="dossier-validation-sil-title">Préparer le dossier de validation SIL et Desk-HIL</h2>
+        <p>Joins le rapport obtenu au TP 11 à la fiche. Renseigne ensuite le protocole qui permettrait de mesurer le délai sur la cible physique.</p>
+        <p><a download="autosec-dossier-validation-sil-hil.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(silValidationWorksheet)}`}>Télécharger la fiche de validation</a></p>
+        <p><Link href="/labs/11">Réaliser le TP 11</Link> · <Link href="/modules/n5-validation#n5-val-l3">Revoir la méthode de validation</Link></p>
+      </section>
+
+      <section className="labInstructions" id="mesures-ids" style={{ scrollMarginTop: 88 }} aria-labelledby="mesures-ids-title">
+        <h2 id="mesures-ids-title">Recalculer les mesures d’un IDS</h2>
+        <p>Le CSV contient les étiquettes de référence et les délais en millisecondes. Une cellule vide indique une fenêtre de 100 ms sans alerte. Les seuils A et B sont évalués sur les mêmes fenêtres.</p>
+        <p><a download="autosec-mesures-ids.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(idsReviewCsv)}`}>Télécharger le relevé au format CSV</a></p>
+        <p><Link href="/labs/29">Ouvrir le TP de comparaison des seuils</Link></p>
+      </section>
+
+      <section className="labInstructions" id="journaux-secoc" style={{ scrollMarginTop: 88 }} aria-labelledby="journaux-secoc-title">
+        <h2 id="journaux-secoc-title">Lire les journaux de réception SecOC</h2>
+        <p>Relie chaque résultat de validation à la réception concernée et cherche la preuve applicative portant la même référence.</p>
+        <p><a download="autosec-journaux-secoc.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(secocReviewWorksheet)}`}>Télécharger les journaux et la fiche de revue</a></p>
+        <p><Link href="/labs/28">Ouvrir le TP de réception SecOC</Link></p>
+      </section>
+
+      <section className="labInstructions" id="journaux-demarrage" style={{ scrollMarginTop: 88 }} aria-labelledby="journaux-demarrage-title">
+        <h2 id="journaux-demarrage-title">Lire les journaux de démarrage sécurisé</h2>
+        <p>Pour chaque essai, relève le résultat de signature, le compteur et le seuil, puis cite la ligne qui établit l’issue du démarrage.</p>
+        <p><a download="autosec-journaux-demarrage.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(bootReviewWorksheet)}`}>Télécharger les quatre journaux et la fiche de revue</a></p>
+        <p><Link href="/labs/27">Ouvrir le TP de démarrage sécurisé</Link></p>
+      </section>
+
+      <section className="labInstructions" id="revue-firmware-ecu" style={{ scrollMarginTop: 88 }} aria-labelledby="revue-firmware-ecu-title">
+        <h2 id="revue-firmware-ecu-title">Vérifier un dossier de livraison de firmware</h2>
+        <p>Le fichier d’exercice contient du texte. Vérifie sa taille en octets et son empreinte, puis compare les deux valeurs au dossier.</p>
+        <p><a download={firmwareSampleName} href={`data:application/octet-stream,${encodeURIComponent(firmwareSample)}`}>Télécharger le fichier binaire d’exercice</a></p>
+        <p><a download="autosec-revue-firmware-ecu.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(firmwareReviewWorksheet)}`}>Télécharger le dossier et la fiche de revue</a></p>
+        <p>Dans Git Bash, depuis le dossier des téléchargements.</p>
+        <pre><code>{`sha256sum "${firmwareSampleName}"
+wc -c < "${firmwareSampleName}"`}</code></pre>
+        <p><Link href="/labs/26">Ouvrir le TP de revue du firmware</Link></p>
+      </section>
+
+      <section className="labInstructions" id="revue-interfaces-ecu" style={{ scrollMarginTop: 88 }} aria-labelledby="revue-interfaces-ecu-title">
+        <h2 id="revue-interfaces-ecu-title">Revoir les droits de maintenance d’un calculateur</h2>
+        <p>Consigne l’interface, l’état du calculateur, le comportement attendu et le résultat mesuré. Cite les éléments qui justifient ton verdict.</p>
+        <p><a download="autosec-revue-interfaces-ecu.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(interfaceReviewWorksheet)}`}>Télécharger les quatre rapports et la fiche de revue</a></p>
+        <p><Link href="/labs/25">Ouvrir le TP de revue des interfaces</Link></p>
+      </section>
+
+      <section className="labInstructions" id="analyse-anomalies-can" style={{ scrollMarginTop: 88 }} aria-labelledby="analyse-anomalies-can-title">
+        <h2 id="analyse-anomalies-can-title">Documenter une anomalie CAN</h2>
+        <p>Pour chaque extrait, consigne le point de mesure, la référence utilisée, l’écart et l’information qui permettrait de vérifier ton hypothèse.</p>
+        <p><a download="autosec-triage-anomalies-can.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(canAnomalyWorksheet)}`}>Télécharger les relevés et la fiche de triage</a></p>
+        <p><Link href="/labs/24">Ouvrir le TP de triage CAN</Link></p>
+      </section>
+
+      <section className="labInstructions" id="lecture-socketcan" style={{ scrollMarginTop: 88 }} aria-labelledby="lecture-socketcan-title">
+        <h2 id="lecture-socketcan-title">Lire et contrôler un relevé SocketCAN</h2>
+        <p><a download="autosec-socketcan.log" href={`data:text/plain;charset=utf-8,${encodeURIComponent(socketcanLog)}`}>Télécharger les sept trames du scénario</a></p>
+        <pre><code>cat autosec-socketcan.log</code></pre>
+        <p>Lis le temps, l’interface et l’identifiant de chaque ligne. Les huit chiffres distinguent ici l’identifiant étendu. <code>#R</code> marque la trame distante.</p>
+        <p>Sur un banc Linux disposant déjà de <code>vcan0</code> et de <code>can-utils</code>, <code>candump -L vcan0,351:C00007FF</code> affiche le trafic reçu qui correspond au filtre. La fenêtre du TP s’applique séparément au relevé synthétique.</p>
+        <p><Link href="/labs/23">Vérifier chaque trame dans le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="diagnostic-linux" style={{ scrollMarginTop: 88 }} aria-labelledby="diagnostic-linux-title">
+        <h2 id="diagnostic-linux-title">Lire des relevés Linux hors ligne</h2>
+        <p><a download="autosec-releves-linux.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(linuxTriageReport)}`}>Télécharger les trois pièces synthétiques</a></p>
+        <p>Affiche le fichier depuis son dossier dans Git Bash.</p>
+        <pre><code>cat autosec-releves-linux.txt</code></pre>
+        <p>Sur un banc Linux disposant de l’interface concernée, <code>ip -details -statistics link show dev vcan0</code> permet de relever son état et ses compteurs. Sur un banc utilisant systemd, <code>journalctl --boot --unit autosec-monitor.service --output=short-monotonic --no-pager</code> affiche le journal du service du scénario s’il existe.</p>
+        <p>Consigne l’interface, le démarrage, les horodatages, la fenêtre de capture et les filtres. <Link href="/labs/22">Appliquer la méthode dans le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="accord-interface" style={{ scrollMarginTop: 88 }} aria-labelledby="accord-interface-title">
+        <h2 id="accord-interface-title">Préparer une matrice d’accord d’interface</h2>
+        <p><a download="autosec-accord-interface.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(interfaceWorksheet)}`}>Télécharger la matrice à compléter</a></p>
+        <p>Ouvre la matrice dans VS Code. Pour chaque activité, précise qui livre la preuve, sa version, qui la reçoit et selon quel critère elle est acceptée.</p>
+        <p><Link href="/labs/21">Consulter le dossier du TP</Link> · <Link href="#fiche-tara">Retrouver la fiche TARA de référence</Link></p>
+      </section>
+
+      <section className="labInstructions" id="compte-rendu-incident" style={{ scrollMarginTop: 88 }} aria-labelledby="compte-rendu-incident-title">
+        <h2 id="compte-rendu-incident-title">Préparer un compte rendu d’incident</h2>
+        <p><a download="autosec-compte-rendu-incident.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(incidentWorksheet)}`}>Télécharger le compte rendu à compléter</a></p>
+        <p>Ouvre le modèle dans VS Code. Calcule les temps alignés, distingue les faits des hypothèses et rattache les critères de reprise aux essais qui les vérifient.</p>
+        <p><Link href="/labs/20">Consulter le relevé du TP</Link> · <Link href="#revue-unece">Retrouver le tableau de revue R155 et R156</Link></p>
+      </section>
+
+      <section className="labInstructions" id="revue-unece" style={{ scrollMarginTop: 88 }} aria-labelledby="revue-unece-title">
+        <h2 id="revue-unece-title">Préparer une revue de preuves R155 et R156</h2>
+        <p><a download="autosec-revue-unece.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(uneceEvidenceTemplate)}`}>Télécharger le tableau de revue à compléter</a></p>
+        <p>Ouvre le tableau dans VS Code. Pour chaque affirmation, consigne la version, le périmètre, la preuve et la limite du constat. Note ensuite le complément à demander.</p>
+        <p><Link href="/labs/19">Consulter le dossier du TP</Link> · <Link href="#fiche-tara">Retrouver la fiche TARA de référence</Link></p>
+      </section>
+
+      <section className="labInstructions" id="fiche-tara" style={{ scrollMarginTop: 88 }} aria-labelledby="fiche-tara-title">
+        <h2 id="fiche-tara-title">Construire une fiche TARA avec des preuves</h2>
+        <p><a download="autosec-fiche-tara.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(taraWorksheet)}`}>Télécharger le modèle de fiche à compléter</a></p>
+        <p>Ouvre la fiche dans VS Code. Rédige l’exigence, puis indique quelles lignes du journal la couvrent et ce qui reste à vérifier.</p>
+        <p><Link href="#journal-passerelle">Télécharger le journal de la passerelle</Link> · <Link href="/labs/18">Revoir les observations dans le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="journal-passerelle" style={{ scrollMarginTop: 88 }} aria-labelledby="journal-passerelle-title">
+        <h2 id="journal-passerelle-title">Lire un journal de passerelle hors ligne</h2>
+        <p><a download="autosec-passerelle.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(gatewayJournal)}`}>Télécharger le journal et le relevé de sortie</a></p>
+        <p>Affiche le fichier depuis son dossier dans Git Bash.</p>
+        <pre><code>cat autosec-passerelle.csv</code></pre>
+        <p>Le fichier est séparé par des points-virgules. Repère l’identifiant et le temps, puis compare la décision dans <code>DECISION_JOURNAL</code> avec l’observation dans <code>VU_SORTIE</code>. La politique à appliquer figure dans le TP.</p>
+        <p><Link href="/modules/n1-gateway-segmentation#n1-gw-1">Voir le cours sur les passerelles</Link> · <Link href="/labs/17">Ouvrir le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="trace-doip" style={{ scrollMarginTop: 88 }} aria-labelledby="trace-doip-title">
+        <h2 id="trace-doip-title">Lire un relevé DoIP hors ligne</h2>
+        <p><a download="autosec-doip.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(doipTraceText)}`}>Télécharger les trois extraits en hexadécimal</a></p>
+        <p>Dans Git Bash, depuis le dossier du fichier, affiche le relevé.</p>
+        <pre><code>cat autosec-doip.txt</code></pre>
+        <p>Après le séparateur <code>|</code>, isole les huit premiers octets. Lis le type et la longueur de charge. Compte les octets restants avant de qualifier la réponse. Les lignes sont des extraits texte d’un scénario synthétique.</p>
+        <p><Link href="/modules/n1-diagnostic#n1-diag-4">Voir la leçon DoIP</Link> · <Link href="/labs/16">Ouvrir le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="trace-ethernet" style={{ scrollMarginTop: 88 }} aria-labelledby="trace-ethernet-title">
+        <h2 id="trace-ethernet-title">Lire les VLAN d’un PCAP dans Wireshark</h2>
+        <p><a download="autosec-ethernet.pcap" href={ethernetPcapDownload()}>Télécharger la capture synthétique</a></p>
+        <p>Ouvre le fichier dans Wireshark. Utilise la barre des filtres d’affichage et compare les panneaux Ethernet, 802.1Q, IPv4 et UDP.</p>
+        <ul>
+          <li><code>udp.dstport == 15020</code> sélectionne le flux « Journal de mesure » de ce scénario.</li>
+          <li><code>vlan.id == 30</code> sélectionne les paquets qui portent ce VID dans la capture.</li>
+          <li><code>!vlan</code> sélectionne les paquets du fichier sans couche VLAN décodée.</li>
+        </ul>
+        <p><a href="https://www.wireshark.org/docs/dfref/v/vlan.html" rel="noreferrer" target="_blank">Champs VLAN de Wireshark</a> · <Link href="/labs/15">Comparer les observations au plan dans le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="trace-flexray" style={{ scrollMarginTop: 88 }} aria-labelledby="trace-flexray-title">
+        <h2 id="trace-flexray-title">Comparer les canaux FlexRay hors ligne</h2>
+        <p><a download="autosec-flexray.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(flexRayCsv)}`}>Télécharger le relevé synthétique au format CSV</a></p>
+        <p>Ouvre un terminal Git Bash dans le dossier de téléchargement. Affiche uniquement les lignes où les canaux attendus et observés diffèrent.</p>
+        <pre style={{ overflowX: "auto" }}><code>awk -F, 'NR &gt; 1 &amp;&amp; ($5 != $7 || $6 != $8)' autosec-flexray.csv</code></pre>
+        <p><code>-F,</code> fixe la virgule comme séparateur. La commande ignore l’en-tête et compare les colonnes A et B avec leurs observations respectives. Les valeurs 1 et 0 indiquent la présence et l’absence.</p>
+        <p><Link href="/modules/n1-lin-flexray-ethernet#n1-bus-2">Voir le cours FlexRay</Link> · <Link href="/labs/14">Ouvrir le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="trace-lin" style={{ scrollMarginTop: 88 }} aria-labelledby="trace-lin-title">
+        <h2 id="trace-lin-title">Lire un relevé LIN hors ligne</h2>
+        <p><a download="autosec-lin.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(linPracticeCsv)}`}>Télécharger le relevé synthétique au format CSV</a></p>
+        <p>Depuis le dossier de téléchargement, affiche les lignes dans Git Bash.</p>
+        <pre><code>cat autosec-lin.csv</code></pre>
+        <p>Les deux premières colonnes décrivent le calendrier. Les autres décrivent la capture. Un PID renseigné avec des données et un checksum vides indique que seul l’en-tête figure dans ce relevé.</p>
+        <p><Link href="/modules/n1-lin-flexray-ethernet#n1-bus-1">Voir le cours LIN</Link> · <Link href="/labs/13">Ouvrir le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="trace-diagnostic" style={{ scrollMarginTop: 88 }} aria-labelledby="trace-diagnostic-title">
+        <h2 id="trace-diagnostic-title">Lire une trace de diagnostic hors ligne</h2>
+        <p>Télécharge la trace synthétique, puis affiche-la depuis son dossier dans Git Bash.</p>
+        <p><a download="autosec-isotp-uds.log" href={`data:text/plain;charset=utf-8,${encodeURIComponent(diagnosticLog)}`}>Télécharger la trace ISO-TP et UDS</a></p>
+        <pre><code>cat autosec-isotp-uds.log</code></pre>
+        <p>À gauche, l’horodatage en secondes. Puis l’interface et l’identifiant CAN. Après <code>#</code>, les octets de la trame. Repère les préfixes ISO-TP avant de lire le SID UDS.</p>
+        <p><Link href="/modules/n1-diagnostic#n1-diag-2">Voir l’analyse guidée</Link> · <Link href="/labs/12">Ouvrir le TP</Link></p>
+      </section>
+
+      <section className="labInstructions" id="dbc-hors-ligne" style={{ scrollMarginTop: 88 }} aria-labelledby="dbc-offline-title">
+        <h2 id="dbc-offline-title">Décoder un fichier CAN avec cantools</h2>
+        <p>Télécharge les deux fichiers dans le même dossier. La commande lit la trace d’entraînement depuis un fichier. Elle suppose que cantools est installé dans l’environnement Python.</p>
+        <ul>
+          <li><a download="autosec-capture-v1.dbc" href={`data:text/plain;charset=utf-8,${encodeURIComponent(captureDbc)}`}>Matrice de signaux DBC</a></li>
+          <li><a download="autosec-can-entrainement.log" href={`data:text/plain;charset=utf-8,${encodeURIComponent(practiceCaptureLog)}`}>Trace d’entraînement au format candump</a></li>
+        </ul>
+        <pre style={{ overflowX: "auto" }}><code>python -m cantools decode --single-line autosec-capture-v1.dbc &lt; autosec-can-entrainement.log</code></pre>
+        <p><code>decode</code> applique la matrice aux données capturées. <code>--single-line</code> affiche chaque message sur une ligne. Compare le signal <code>DeltaAngle</code> à ton calcul manuel en conservant les unités.</p>
+        <p><a href="https://github.com/cantools/cantools" rel="noreferrer" target="_blank">Documentation officielle de cantools</a> · <Link href="/modules/n1-can-fondamentaux#decode-dbc">Cours de décodage DBC</Link></p>
+      </section>
 
       <header style={{ marginTop: "0.75rem", marginBottom: "1.4rem" }}>
         <p className="eyebrow" style={{ margin: 0 }}>

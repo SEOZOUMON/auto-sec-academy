@@ -16,3 +16,16 @@ export const supabase = isSupabaseConfigured
       },
     })
   : null;
+
+export function updateProgressMetadata(accessToken: string, data: Record<string, unknown>) {
+  // Utiliser le jeton qui a servi à lire la progression, même si la session a changé.
+  return fetch(`${supabaseUrl.replace(/\/+$/, "")}/auth/v1/user`, {
+    method: "PUT",
+    headers: {
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ data }),
+  });
+}

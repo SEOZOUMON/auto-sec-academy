@@ -3,34 +3,15 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AuthSession, getActiveSession, logoutAccount } from "../lib/auth";
-import { supabase } from "../lib/supabase";
+import { logoutAccount } from "../lib/auth";
+import { useLearningSession } from "../lib/learningSession";
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const session = useLearningSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    let active = true;
-
-    getActiveSession().then((s) => {
-      if (active) setSession(s);
-    });
-
-    if (!supabase) return;
-    const { data: listener } = supabase.auth.onAuthStateChange(async () => {
-      const updated = await getActiveSession();
-      if (active) setSession(updated);
-    });
-
-    return () => {
-      active = false;
-      listener.subscription.unsubscribe();
-    };
-  }, [pathname]);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -44,7 +25,6 @@ export default function Navbar() {
 
   async function handleLogout() {
     await logoutAccount();
-    setSession(null);
     setMenuOpen(false);
     router.push("/auth?mode=login");
   }

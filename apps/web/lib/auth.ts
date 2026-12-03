@@ -10,7 +10,7 @@ export type AuthSession = {
   provider: string;
 };
 
-function mapUserToSession(user: User): AuthSession {
+export function mapUserToSession(user: User): AuthSession {
   const meta = user.user_metadata ?? {};
   const email = user.email ?? "";
   const fullName =

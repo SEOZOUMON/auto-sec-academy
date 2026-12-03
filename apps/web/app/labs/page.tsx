@@ -1,19 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { labs, type LabCategory, type LabDifficulty } from "../../data/labs";
-import { getValidatedFlags } from "../../lib/storage";
+import { useMemo, useState } from "react";
+import { isMeasurementLabEngine, labs, type LabCategory, type LabDifficulty } from "../../data/labs";
+import { useLearningProgress } from "../../lib/learningSession";
 
 const filters: Array<"Tout" | LabDifficulty> = ["Tout", "Débutant", "Intermédiaire", "Avancé", "Expert"];
-const categories: Array<"Toutes" | LabCategory> = ["Toutes", "Pentest CAN", "Diagnostic UDS", "GRC & TARA", "Reverse Engineering", "Validation SIL/HIL"];
+const categories: Array<"Toutes" | LabCategory> = ["Toutes", "Analyse CAN", "Analyse LIN", "Analyse FlexRay", "Analyse Ethernet", "Passerelles", "Pentest CAN", "Diagnostic UDS", "GRC & TARA", "Reverse Engineering", "Validation SIL/HIL"];
 
 export default function LabsPage() {
   const [filter, setFilter] = useState<(typeof filters)[number]>("Tout");
   const [category, setCategory] = useState<(typeof categories)[number]>("Toutes");
-  const [validated, setValidated] = useState<string[]>([]);
-
-  useEffect(() => setValidated(getValidatedFlags()), []);
+  const { snapshot } = useLearningProgress();
+  const validated = snapshot?.flags ?? [];
 
   const visibleLabs = useMemo(
     () => labs.filter((lab) =>
@@ -33,6 +32,7 @@ export default function LabsPage() {
           Un environnement isolé inspiré d’ICSim et de TryHackMe pour analyser
           CAN, diagnostiquer un ECU et valider des objectifs par flags.
         </p>
+        <Link className="secondaryButton" href="/demo/fr">Découvrir le parcours de validation ECU</Link>
       </header>
       <div className="categoryFilters labFilters">
         {categories.map((item) => (
@@ -60,7 +60,7 @@ export default function LabsPage() {
               <span className="available">{lab.difficulty}</span>
               <span className="progress">{lab.estimatedMinutes} min · {lab.points} pts</span>
             </div>
-            <p className="labType">LAB {String(lab.id).padStart(2, "0")} · {lab.category} · {lab.engine}</p>
+            <p className="labType">LAB {String(lab.id).padStart(2, "0")} · {lab.category}{!isMeasurementLabEngine(lab.engine) && ` · ${lab.engine}`}</p>
             <h2>{lab.title}</h2>
             <p>{lab.description}</p>
             <div className="objectiveBox">
