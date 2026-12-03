@@ -1,3 +1,4 @@
+import asyncio
 from io import BytesIO
 import json
 from pathlib import Path
@@ -59,5 +60,30 @@ class LinuxLabTest(TestCase):
                 self.assertIn("0,0,0", files["/home/student/mesures.csv"])
                 self.assertIn("49,2250", files["/home/student/mesures.csv"])
                 self.assertIn('open("mesures.csv"', files["/home/student/atelier.py"])
+                network = BytesIO()
+                iso.get_file_from_iso_fp(network, rr_path="/network-config")
+                lab_interface = json.loads(network.getvalue())["ethernets"]["lab0"]
+                self.assertEqual(lab_interface["addresses"], ["192.0.2.10/24"])
+                self.assertNotIn("routes", lab_interface)
+                self.assertNotIn("nameservers", lab_interface)
             finally:
                 iso.close()
+
+    def test_editor_ignores_early_terminal_echo(self):
+        class EchoingSerial:
+            def write(self, data):
+                response = {"id": json.loads(data)["id"], "ready": True}
+                self.pending = [data, json.dumps(response).encode() + b"\n"]
+
+            async def drain(self):
+                pass
+
+            async def readline(self):
+                return self.pending.pop(0)
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            session = Session(uuid4(), "test-token", Runner("test-vbox", root / "base.vdi", root))
+            serial = EchoingSerial()
+            session.editor = (serial, serial)
+            self.assertTrue(asyncio.run(session.exchange("ping"))["ready"])
