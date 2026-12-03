@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -15,7 +16,10 @@ from fastapi.testclient import TestClient
 from pycdlib import PyCdlib
 from starlette.requests import Request
 
-from app.linux_lab import Runner, Session, authorized_session, create_seed, local_request, router, sessions
+from app.linux_lab import (
+    Runner, Session, SessionPaused, authorized_session, create_seed, expired, local_request,
+    remove, restore_saved_sessions, router, sessions,
+)
 from app.linux_terminal import HISTORY_BYTES, TerminalChannels, TerminalHistory
 
 
@@ -31,6 +35,45 @@ def make_profiles(folder: Path) -> Path:
 
 
 class LinuxLabTest(TestCase):
+    def test_saved_session_keeps_its_token_shells_and_files_after_api_restart(self):
+        async def check():
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder).resolve()
+                runner = Runner("test-vbox", root / "ubuntu.vdi", root)
+                session = Session(uuid4(), "test-lease", runner, lab_id=2, registered=True)
+                session.folder.mkdir()
+                channel = uuid4()
+                session.terminals.histories[channel] = TerminalHistory()
+                session.terminals.histories[channel].append(b"terminal history")
+                sessions[session.id] = session
+                with (
+                    patch.object(Runner, "configured", return_value=runner),
+                    patch.object(Runner, "vbox", new_callable=AsyncMock, return_value='VMState="saved"') as vbox,
+                ):
+                    await session.suspend()
+                    await session.suspend()
+                    self.assertTrue(session.paused)
+                    self.assertFalse(expired(session, time.monotonic() + 100_000))
+                    self.assertNotIn("test-lease", session.saved_state_file.read_text(encoding="utf-8"))
+                    with self.assertRaises(SessionPaused):
+                        await session.exchange("read")
+                    await remove(session, preserve_saved=True)
+                    sessions.clear()
+                    await restore_saved_sessions()
+                    restored = authorized_session(session.id, "test-lease")
+                    self.assertIsNotNone(restored)
+                    self.assertIsNone(authorized_session(session.id, "different-lease"))
+                    self.assertEqual(restored.terminals.histories[channel].output, b"terminal history")
+                    self.assertFalse(restored.terminals.histories[channel].exited)
+                    await restored.resume()
+                    await restored.resume()
+                    self.assertFalse(restored.paused)
+                    self.assertFalse(restored.saved_state_file.exists())
+                    self.assertEqual([call.args[0] for call in vbox.await_args_list], ["controlvm", "showvminfo", "startvm"])
+
+        with patch.dict(sessions, clear=True):
+            asyncio.run(check())
+
     def test_labs_boot_from_a_disk_that_has_not_been_seeded(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder).resolve()
