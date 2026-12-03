@@ -1,0 +1,69 @@
+.workspace {
+  margin-block: 2rem;
+  display: grid;
+  gap: 1rem;
+  color: #e3ebf4;
+}
+
+.brief, .panel {
+  padding: clamp(1rem, 2.5vw, 1.55rem);
+  border: 1px solid #304151;
+  border-radius: 14px;
+  background: #111d2a;
+}
+
+.brief {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem 2rem;
+}
+
+.brief h2, .brief h3, .panel h3 { margin: 0 0 .65rem; }
+.brief p, .panel p { color: #bfcddd; line-height: 1.55; }
+.brief ol, .checks { padding-inline-start: 1.25rem; }
+.brief li, .checks li { margin-bottom: .75rem; }
+
+.toolbar, .fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .6rem 1rem;
+}
+
+.toolbar label, .fields label, .report { display: grid; gap: .35rem; }
+.toolbar label, .fields label { font-size: .88rem; color: #bfcddd; }
+.toolbar input, .toolbar select, .fields input, .fields select, .report textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #405769;
+  border-radius: 7px;
+  color: #eef4fb;
+  background: #0b1520;
+  padding: .55rem .7rem;
+  font: inherit;
+}
+
+.tableRegion { overflow: auto; max-height: 22rem; border: 1px solid #2c3e50; border-radius: 8px; }
+.tableRegion table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.tableRegion td, .tableRegion th { padding: .55rem .7rem; border-bottom: 1px solid #2c3e50; }
+.tableRegion thead th { background: #18293b; position: sticky; top: 0; white-space: nowrap; }
+.tableRegion tbody th { color: #98d8f2; }
+.tableRegion tbody tr:nth-child(even) { background: #152232; }
+.tableRegion p { padding: .6rem; }
+
+.checks li { padding: .7rem 0 1rem; border-bottom: 1px solid #2c3e50; }
+.checks li > label { display: block; font-weight: 600; margin-bottom: .6rem; }
+.fields input { max-width: 21rem; }
+.fields span { align-self: center; }
+.checks details { margin-top: .55rem; }
+.checks summary { color: #9bdaf1; cursor: pointer; }
+.correct { color: #9be3ca !important; }
+.review { color: #ffcf91 !important; }
+.report textarea { margin-bottom: .75rem; resize: vertical; }
+.workspace button:disabled { opacity: .6; cursor: not-allowed; }
+
+@media (max-width: 750px) {
+  .brief { grid-template-columns: minmax(0, 1fr); }
+  .tableRegion { max-height: 18rem; }
+}

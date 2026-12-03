@@ -1,0 +1,411 @@
+import type { LabInvestigation } from "./types";
+
+export const missions16to29: LabInvestigation[] = [
+  {
+    labId: 16,
+    title: "Qualifier une interruption de diagnostic DoIP",
+    brief: "Au banc thermique, le poste diagnostic signale trois échanges clos. Le responsable de validation veut savoir lesquels ont réellement obtenu une réponse UDS. Le budget est de 80 ms pour une réponse finale. Le collecteur peut journaliser une clôture après cette échéance. Tous les temps utilisent la même horloge.",
+    steps: [
+      "Regroupe les événements par échange et distingue le reçu DoIP du résultat UDS.",
+      "Calcule le délai entre la demande et la réponse finale. Une réponse UDS en attente prolonge l’observation sans établir le résultat final.",
+      "Identifie l’échange sans résultat et cite le relevé de clôture.",
+    ],
+    deliverable: "Une fiche de triage avec un résultat par échange et le délai de la réponse positive.",
+    evidence: [{
+      name: "journal-doip.csv",
+      description: "Événements normalisés du banc, classés sur une horloge commune.",
+      columns: ["Ligne", "Temps (ms)", "Échange", "Couche", "Observation"],
+      rows: [
+        ["D01", "100", "R71", "UDS", "Demande"],
+        ["D02", "103", "R71", "DoIP", "Reçu positif"],
+        ["D03", "110", "R72", "UDS", "Demande"],
+        ["D04", "112", "R71", "UDS", "En attente"],
+        ["D05", "114", "R72", "DoIP", "Reçu positif"],
+        ["D06", "130", "R73", "UDS", "Demande"],
+        ["D07", "134", "R73", "DoIP", "Reçu positif"],
+        ["D08", "146", "R72", "UDS", "Réponse négative finale"],
+        ["D09", "147", "R71", "UDS", "Réponse positive finale"],
+        ["D10", "220", "R73", "Collecteur", "Clôture sans réponse UDS finale"],
+      ],
+    }],
+    checks: [
+      { id: "delai", prompt: "Quel délai sépare la demande R71 de son résultat final ? Cite la ligne du résultat.", hint: "Utilise les deux événements UDS qui bornent l’échange, en sautant le message d’attente.", explanation: "D09 moins D01 donne 147 − 100 = 47 ms.", answer: 47, unit: "ms", proof: { file: "journal-doip.csv", row: "D09" } },
+      { id: "negatif", prompt: "Quel échange a reçu une réponse UDS négative finale ? Donne sa référence Rxx.", hint: "Cherche une ligne dont la couche est UDS et l’issue finale.", explanation: "D08 ferme R72 avec une réponse applicative négative.", answer: "R72" },
+      { id: "sans-resultat", prompt: "Quel échange reste sans résultat applicatif à la clôture ? Cite sa ligne de clôture.", hint: "Le reçu positif valide une étape DoIP. Cherche ensuite si le même échange se termine côté UDS.", explanation: "R73 a un reçu DoIP, puis une clôture sans réponse finale à D10, soit 90 ms après la demande.", answer: "R73", proof: { file: "journal-doip.csv", row: "D10" } },
+    ],
+  },
+  {
+    labId: 17,
+    title: "Auditer la segmentation après une bascule de mode",
+    brief: "Une passerelle de présérie sépare les zones atelier et énergie. Le banc applique les règles de la table dans l’ordre et refuse tout flux absent de la table. La vue de sortie complète donne le nombre de messages observés pour chaque essai. Une sortie non couverte laisse la transmission indéterminée.",
+    steps: [
+      "Détermine la décision attendue pour chaque ligne à partir de la zone, du service, du mode et du statut de l’autorisation.",
+      "Recoupe le journal avec le point de mesure de sortie, puis repère l’essai qui contredit la politique.",
+      "Distingue les refus démontrés de la sortie qui reste à instrumenter.",
+    ],
+    deliverable: "Une matrice décision attendue, décision enregistrée, sortie observée et priorité de retest.",
+    evidence: [
+      { name: "politique-segmentation.csv", description: "Politiques validées pour la passerelle de présérie G17.", columns: ["Règle", "Zone", "Service", "Mode", "Autorisation", "Attendu"], rows: [
+        ["P01", "atelier", "lecture-état", "maintenance", "valide", "admettre"],
+        ["P02", "énergie", "télémétrie", "production", "sans objet", "admettre"],
+        ["P03", "autre", "tout autre flux", "tous", "tous", "refuser"],
+      ] },
+      { name: "essais-passerelle.csv", description: "Chaque sortie mesurée correspond à l’intervalle du même essai.", columns: ["Essai", "Zone", "Service", "Mode", "Autorisation", "Journal", "Couverture sortie", "Messages sortie"], rows: [
+        ["G01", "atelier", "lecture-état", "maintenance", "valide", "admis", "complète", "1"],
+        ["G02", "atelier", "lecture-état", "production", "valide", "refusé", "complète", "0"],
+        ["G03", "énergie", "télémétrie", "production", "sans objet", "admis", "complète", "1"],
+        ["G04", "atelier", "lecture-état", "maintenance", "expirée", "admis", "complète", "1"],
+        ["G05", "atelier", "lecture-état", "maintenance", "valide", "admis", "absente", "—"],
+        ["G06", "atelier", "lecture-état", "maintenance", "absente", "refusé", "complète", "0"],
+      ] },
+    ],
+    checks: [
+      { id: "refus", prompt: "Combien de refus attendus sont corroborés par le journal et une sortie complète à zéro ?", hint: "Compte uniquement les lignes qui réunissent la règle de refus, le journal et la mesure.", explanation: "G02 et G06 réunissent les trois conditions.", answer: 2 },
+      { id: "ecart", prompt: "Quelle décision la politique prévoyait-elle pour l’essai qui la contredit ? Réponds ADMETTRE ou REFUSER et cite l’essai.", hint: "La règle P01 exige que l’autorisation soit valide au moment de l’essai.", explanation: "En G04, l’autorisation est expirée et la politique prévoit un refus. Le journal admet le flux et la sortie confirme sa présence.", answer: "REFUSER", aliases: ["refus"], proof: { file: "essais-passerelle.csv", row: "G04" } },
+      { id: "couverture", prompt: "Pour combien de flux admis par le journal faut-il encore obtenir la preuve de transmission en sortie ? Cite l’essai correspondant.", hint: "Repère les admissions dont le point de mesure ne couvre pas l’intervalle.", explanation: "G05 est le seul flux admis dont la sortie n’est pas couverte. L’acheminement reste indéterminé.", answer: 1, proof: { file: "essais-passerelle.csv", row: "G05" } },
+    ],
+  },
+  {
+    labId: 18,
+    title: "Relier un risque TARA à une exigence de dégradation maîtrisée",
+    brief: "L’ECU batterie d’un véhicule fictif transmet un état thermique à la supervision. La fiche de risque couvre la perte de cet état en conduite. L’équipe fixe pour ce banc un passage à l’état dégradé en 150 ms maximum après la dernière mesure valide. Le dossier courant cible le logiciel 6.2.1.",
+    steps: [
+      "Relie l’actif et la conséquence métier à l’exigence de surveillance.",
+      "Filtre les essais selon le logiciel, le signal et le mode. Calcule la marge de l’essai dégradé exploitable.",
+      "Liste la validation qui reste à effectuer selon le plan d’essais du dossier.",
+    ],
+    deliverable: "Un lien traçable entre actif, dommage, exigence, résultat et limite de la preuve.",
+    evidence: [
+      { name: "fiche-risque.csv", description: "Chaîne de traçabilité retenue pour la revue, avec un élément d’un périmètre voisin.", columns: ["Réf.", "Type", "Élément"], rows: [
+        ["A-17", "Actif", "État thermique batterie transmis à la supervision"],
+        ["D-04", "Dommage", "Réaction thermique retardée après perte de visibilité"],
+        ["REQ-8", "Exigence locale", "Signal thermique nominal disponible. Après perte en conduite, état dégradé en 150 ms maximum."],
+        ["REQ-9", "Exigence locale", "Signal de charge à surveiller en stationnement"],
+        ["S-10", "Essai attendu", "Perte thermique maintenue pendant 10 s en conduite sur 6.2.1"],
+      ] },
+      { name: "preuves-batterie.csv", description: "Version et signal sont renseignés pour chaque essai. Tiret signifie sans objet.", columns: ["Réf.", "Version", "Signal", "Cas", "Durée perte (ms)", "Délai dégradé (ms)", "Résultat"], rows: [
+        ["B01", "6.2.1", "thermique", "nominal", "0", "—", "état disponible"],
+        ["B02", "6.2.1", "thermique", "perte courte", "300", "138", "mode dégradé mesuré"],
+        ["B03", "6.2.0", "thermique", "perte prolongée", "10000", "122", "mode dégradé mesuré"],
+        ["B04", "6.2.1", "charge", "perte prolongée", "10000", "130", "mode dégradé mesuré"],
+      ] },
+    ],
+    checks: [
+      { id: "exigence", prompt: "Quelle référence d’exigence contrôle le dommage thermique ? Entre son identifiant REQ-x.", hint: "Choisis une exigence visant le signal thermique et la conduite.", explanation: "REQ-8 relie l’état thermique à un délai observable de passage en mode dégradé.", answer: "REQ-8" },
+      { id: "marge", prompt: "Quelle marge reste sous la limite de délai pour la perte courte pertinente ? Cite la mesure retenue.", hint: "Soustrais le délai mesuré à la limite du dossier après avoir vérifié la version et le signal.", explanation: "En B02, 150 − 138 = 12 ms sur 6.2.1 et le signal thermique.", answer: 12, unit: "ms", proof: { file: "preuves-batterie.csv", row: "B02" } },
+      { id: "couverture", prompt: "Combien de lignes de preuve couvrent déjà le bon logiciel et le signal thermique ?", hint: "Applique ces deux critères ensemble, quels que soient la durée et le résultat.", explanation: "B01 et B02 sont les deux preuves visant le signal thermique sur 6.2.1.", answer: 2 },
+      { id: "suite", prompt: "Quelle référence S-x du plan reste à valider ?", hint: "Compare la durée de la perte prolongée et la version visée aux lignes réellement disponibles.", explanation: "S-10 reste ouvert. B03 vise 6.2.0 et B04 porte sur le signal de charge.", answer: "S-10" },
+    ],
+  },
+  {
+    labId: 19,
+    title: "Instruire un dossier de preuves R155 et R156 avant revue",
+    brief: "Le constructeur prépare une revue interne pour la passerelle Atlas candidate 4.6.2. La grille fictive demande une trace d’exécution pour le processus de surveillance et trois pièces rattachées à la candidate pour la mise à jour. Les documents disponibles sont des pièces de dossier, à évaluer selon la règle de clôture indiquée dans le registre.",
+    steps: [
+      "Pour chaque ligne du registre, choisis la pièce dont le type et le périmètre satisfont la règle de clôture.",
+      "Vérifie en particulier quel essai de reprise correspond à la candidate et pas à la version précédente.",
+      "Calcule la couverture du dossier et consigne la demande de pièce manquante.",
+    ],
+    deliverable: "Un tableau de revue des pièces couvrant la surveillance et la mise à jour de la version 4.6.2.",
+    evidence: [
+      { name: "registre-revue.csv", description: "Règles de clôture de la revue interne simulée.", columns: ["Point", "Thème", "Règle de clôture"], rows: [
+        ["R1", "R155 · surveillance", "Trace d’exécution signée pour le périmètre passerelle"],
+        ["R2", "R156 · identification", "Correspondance documentée avec la version 4.6.2"],
+        ["R3", "R156 · installation", "Installation réussie observée sur 4.6.2"],
+        ["R4", "R156 · reprise", "Reprise après interruption réussie sur 4.6.2"],
+      ] },
+      { name: "inventaire-pieces.csv", description: "Inventaire figé à la date de revue avec relation de chaque pièce à sa version.", columns: ["Pièce", "Point", "Type", "Périmètre", "Constat"], rows: [
+        ["U01", "R1", "procédure", "passerelle", "surveillance décrite"],
+        ["U02", "R1", "registre signé", "passerelle", "revue de surveillance exécutée"],
+        ["U03", "R2", "table versions", "4.6.2", "correspondance documentée"],
+        ["U04", "R3", "rapport de banc", "4.6.2", "installation réussie"],
+        ["U05", "R4", "rapport de banc", "4.6.1", "reprise réussie"],
+        ["U06", "R4", "plan d’essais", "4.6.2", "essai à exécuter"],
+      ] },
+    ],
+    checks: [
+      { id: "execution", prompt: "Quelle est la référence du point relatif à une trace d’exécution de surveillance ? Cite la pièce adéquate.", hint: "Une procédure décrit le processus. Cherche une trace signée de sa réalisation.", explanation: "R1 est le point de surveillance et U02 atteste l’exécution sur la passerelle.", answer: "R1", proof: { file: "inventaire-pieces.csv", row: "U02" } },
+      { id: "reprise", prompt: "Quel point reste ouvert faute d’essai applicable ? Cite le rapport qui paraît pertinent mais vise la mauvaise version.", hint: "Compare explicitement la version du rapport d’essai de reprise à la candidate.", explanation: "R4 reste ouvert. U05 vise 4.6.1 et U06 est un plan non exécuté.", answer: "R4", proof: { file: "inventaire-pieces.csv", row: "U05" } },
+      { id: "couverture", prompt: "Sur les quatre points internes, combien répondent exactement à leur règle de clôture ?", hint: "Compte les points couverts, sans compter deux pièces du même point séparément.", explanation: "U02, U03 et U04 étayent respectivement R1, R2 et R3. La couverture est de trois points sur quatre.", answer: 3 },
+    ],
+  },
+  {
+    labId: 20,
+    title: "Établir la chronologie d’un incident de segmentation",
+    brief: "À l’intégration d’un véhicule école, une décision de segmentation inattendue a conduit l’équipe CSMS à isoler le banc. Le collecteur G avance de 320 ms et le collecteur S retarde de 180 ms par rapport à la référence commune. Le temps corrigé est le temps brut moins le décalage signé. La reprise exige une mesure complète pour chacun des trois essais du tableau de reprise.",
+    steps: [
+      "Ramène chaque événement à l’horloge de référence.",
+      "Calcule le délai entre le premier écart et l’alerte, puis jusqu’à l’isolement.",
+      "Examine la couverture des trois essais et décide si la reprise peut être prononcée.",
+    ],
+    deliverable: "Une chronologie corrigée et un avis de reprise qui distingue constats et hypothèses.",
+    evidence: [
+      { name: "chronologie-csms.csv", description: "Données brutes de deux collecteurs et de l’horloge de référence.", columns: ["Événement", "Collecteur", "Temps brut (ms)", "Écart signé (ms)", "Observation"], rows: [
+        ["E01", "R", "1000", "0", "Début du contrôle"],
+        ["E02", "G", "2110", "+320", "Décision de routage inattendue"],
+        ["E03", "S", "1670", "-180", "Alerte du détecteur corrélée"],
+        ["E04", "G", "2720", "+320", "Isolement du banc confirmé"],
+        ["E05", "S", "2620", "-180", "Début des vérifications de reprise"],
+      ] },
+      { name: "reprise-csms.csv", description: "Une mesure incomplète laisse l’essai ouvert, même si la décision enregistrée paraît correcte.", columns: ["Vérification", "Flux", "Attendu", "Journal", "Mesure"], rows: [
+        ["V01", "télémétrie batterie", "admis", "admis", "sortie confirmée"],
+        ["V02", "service hors périmètre", "refusé", "refusé", "capture complète à zéro"],
+        ["V03", "diagnostic maintenance", "admis", "admis", "sortie non couverte"],
+      ] },
+    ],
+    checks: [
+      { id: "alerte", prompt: "Combien de millisecondes séparent le premier écart de l’alerte corrigée ? Cite la ligne de l’alerte.", hint: "Un retard correspond à un décalage négatif. Corrige les deux temps avant de les soustraire.", explanation: "Après correction, E02 vaut 1790 ms et E03 vaut 1850 ms. L’intervalle est de 60 ms.", answer: 60, unit: "ms", proof: { file: "chronologie-csms.csv", row: "E03" } },
+      { id: "isolement", prompt: "Combien de millisecondes séparent le premier écart corrigé de l’isolement confirmé ?", hint: "Le premier écart et l’isolement figurent sur le collecteur G.", explanation: "E04 vaut 2400 ms et E02 vaut 1790 ms. L’intervalle est de 610 ms.", answer: 610, unit: "ms" },
+      { id: "reprise", prompt: "Selon la règle locale, indique REPRISE ou ATTENTE. Cite la vérification décisive.", hint: "Cherche si une décision correcte du journal manque encore d’une observation indépendante.", explanation: "La reprise reste en attente d’une observation de sortie du diagnostic de maintenance sur V03.", answer: "ATTENTE", aliases: ["en attente"], proof: { file: "reprise-csms.csv", row: "V03" } },
+    ],
+  },
+  {
+    labId: 21,
+    title: "Préparer la revue d’interface d’une livraison de passerelle",
+    brief: "La version candidate GW-3.8.4 introduit une restriction du diagnostic en conduite. L’accord d’interface fictif partage les preuves entre le fournisseur et l’équipe véhicule. Les pièces correctes restent ouvertes tant que leur réception n’est pas attestée. La clôture exige les preuves des deux modes demandés sur la version candidate.",
+    steps: [
+      "Identifie le producteur et le destinataire désignés pour chaque preuve.",
+      "Contrôle la version, le mode et l’état de réception au lieu de compter les pièces disponibles.",
+      "Établis les livrables recevables et la pièce d’intégration à obtenir avant la clôture.",
+    ],
+    deliverable: "Un relevé de revue avec responsabilités, version, pièces reçues et action ouverte.",
+    evidence: [
+      { name: "accord-livraison.csv", description: "Répartition fictive validée pour cette livraison candidate.", columns: ["Livrable", "Producteur", "Destinataire", "Mode de preuve"], rows: [
+        ["L1", "fournisseur", "équipe véhicule", "trace du refus en conduite"],
+        ["L2", "équipe véhicule", "responsable intégration", "essai de l’admission en maintenance"],
+        ["L3", "équipe véhicule", "responsable intégration", "essai du refus en conduite"],
+      ] },
+      { name: "transmissions-preuves.csv", description: "Une ligne reçue avec la mauvaise version ne couvre pas le livrable candidat.", columns: ["Pièce", "Livrable", "Producteur", "Version", "Mode", "Réception"], rows: [
+        ["C11", "L1", "fournisseur", "GW-3.8.3", "conduite", "reçue"],
+        ["C12", "L1", "fournisseur", "GW-3.8.4", "conduite", "reçue"],
+        ["C13", "L2", "équipe véhicule", "GW-3.8.4", "maintenance", "reçue"],
+        ["C14", "L3", "équipe véhicule", "GW-3.8.4", "conduite", "non reçue"],
+        ["C15", "L3", "fournisseur", "GW-3.8.4", "conduite", "reçue"],
+      ] },
+    ],
+    checks: [
+      { id: "preuve-fournisseur", prompt: "Quel rôle doit recevoir la preuve L1 ? Cite la pièce recevable pour cette livraison.", hint: "Lis le destinataire de L1 puis distingue les deux versions figurant dans l’inventaire.", explanation: "L’équipe véhicule reçoit L1. C12 est la pièce reçue de la version candidate.", answer: "équipe véhicule", aliases: ["vehicule"], proof: { file: "transmissions-preuves.csv", row: "C12" } },
+      { id: "couverture", prompt: "Combien de livrables sont couverts par une pièce reçue de la bonne version, du bon producteur et du bon mode ?", hint: "Considère chaque référence L une seule fois. Vérifie le producteur avant de juger les pièces de conduite.", explanation: "C12 et C13 couvrent L1 et L2. C14 est attendue et C15 ne provient pas du producteur désigné pour L3.", answer: 2 },
+      { id: "suspens", prompt: "Quel livrable faut-il encore faire réceptionner ? Entre Lx et cite la pièce candidate correspondante.", hint: "Il reste un essai de conduite du véhicule à recevoir pour la candidate.", explanation: "L3 doit être reçu à partir d’un essai de l’équipe véhicule. C14 est la pièce candidate en attente.", answer: "L3", proof: { file: "transmissions-preuves.csv", row: "C14" } },
+    ],
+  },
+  {
+    labId: 22,
+    title: "Trier une alerte de collecte sur Linux embarqué",
+    brief: "Après une modification d’image sur un banc, aucun état thermique n’apparaît dans le collecteur. Le plan attend l’interface logique CAN-Collecte. Le journal, les fenêtres de capture et les relevés d’état ont la même origine de temps. Une interface observée plus tard ne renseigne pas rétroactivement son état.",
+    steps: [
+      "Compare l’interface attendue au rattachement annoncé par le service et au point de capture réellement utilisé.",
+      "Calcule le recouvrement entre la capture pertinente et l’intervalle de la référence thermique.",
+      "Choisis l’observation à refaire pour obtenir une mesure complète du bon chemin.",
+    ],
+    deliverable: "Un diagnostic rédigé avec un écart de configuration, une limite temporelle et un retest ciblé.",
+    evidence: [
+      { name: "journal-collecte.csv", description: "Les instants ne renseignent que l’état ou l’événement alors enregistré.", columns: ["Réf.", "Temps (ms)", "Type", "Interface", "Observation"], rows: [
+        ["J01", "0", "plan de banc", "CAN-Collecte", "interface attendue pour l’état thermique"],
+        ["J02", "100", "service", "CAN-Test", "rattachement du service confirmé"],
+        ["J03", "120", "service", "CAN-Test", "compteur de rattachement sans erreur"],
+        ["J04", "4800", "état", "CAN-Collecte", "active sur ce relevé"],
+      ] },
+      { name: "fenetres-collecte.csv", description: "Les durées se calculent comme fin moins début. Référence et captures sont relevées par le banc.", columns: ["Réf.", "Source", "Début (ms)", "Fin (ms)", "Observation"], rows: [
+        ["F01", "référence thermique", "1200", "3000", "état émis sur l’ensemble de la fenêtre"],
+        ["F02", "CAN-Collecte", "2400", "3800", "capture disponible sur ce point"],
+        ["F03", "CAN-Test", "1000", "4200", "aucun état thermique observé"],
+      ] },
+      { name: "options-retest.csv", description: "Options de reprise de mesure du plan de validation.", columns: ["Option", "Action"], rows: [
+        ["T01", "Observer le collecteur CAN-Collecte sur toute la fenêtre thermique et relever simultanément le rattachement du service"],
+        ["T02", "Comparer uniquement les compteurs relevés après l’essai"],
+        ["T03", "Répéter uniquement la capture sur CAN-Test"],
+      ] },
+    ],
+    checks: [
+      { id: "interface", prompt: "Sur quelle interface le service s’est-il rattaché au début de l’essai ? Cite la ligne qui établit le rattachement.", hint: "Cherche la ligne du service décrivant son rattachement, puis compare son interface à celle du plan.", explanation: "J02 atteste le rattachement à CAN-Test, alors que le plan prescrit CAN-Collecte.", answer: "CAN-Test", proof: { file: "journal-collecte.csv", row: "J02" } },
+      { id: "fenetre", prompt: "Combien de millisecondes de la fenêtre d’émission sont couvertes par la capture sur CAN-Collecte ? Cite cette capture.", hint: "L’intersection débute au plus tard des débuts et finit au plus tôt des fins.", explanation: "F01 et F02 se recoupent de 2400 à 3000 ms, soit 600 ms.", answer: 600, unit: "ms", proof: { file: "fenetres-collecte.csv", row: "F02" } },
+      { id: "retest", prompt: "Quelle option Tx permet d’observer simultanément le bon point, la bonne fenêtre et le rattachement ?", hint: "Une vérification utile rapproche le trafic et l’état du service au même moment.", explanation: "T01 couvre le point prévu, la totalité de la fenêtre et le rattachement simultané.", answer: "T01", aliases: ["T1"] },
+    ],
+  },
+  {
+    labId: 23,
+    title: "Vérifier le périmètre d’une capture SocketCAN",
+    brief: "Le plan de validation impose de compter les trames de données au format standard, observées sur le canal MESURE-A, dont l’identifiant est compris entre 0x520 et 0x52F. La fenêtre va de 12000 ms inclus à 12080 ms exclu. Le fichier fourni est une capture de référence synthétique, plus large que le périmètre attendu.",
+    steps: [
+      "Filtre la fenêtre temporelle et le canal avant d’interpréter les identifiants.",
+      "Retire les trames qui diffèrent par le format, le type ou la plage d’identifiants.",
+      "Note le total attendu ainsi que les cas limites à conserver comme preuve du test.",
+    ],
+    deliverable: "Une liste des observations retenues et une justification pour la borne haute et le format de trame.",
+    evidence: [{ name: "capture-perimetre.csv", description: "Les lignes présentent uniquement les métadonnées de réception, sans contenu de trame.", columns: ["Ligne", "Temps (ms)", "Canal", "Format", "Type", "Identifiant"], rows: [
+      ["C01", "11999", "MESURE-A", "standard", "données", "0x521"],
+      ["C02", "12000", "MESURE-A", "standard", "données", "0x520"],
+      ["C03", "12014", "MESURE-A", "standard", "données", "0x52F"],
+      ["C04", "12028", "MESURE-B", "standard", "données", "0x524"],
+      ["C05", "12040", "MESURE-A", "étendu", "données", "0x00000524"],
+      ["C06", "12051", "MESURE-A", "standard", "demande distante", "0x524"],
+      ["C07", "12069", "MESURE-A", "standard", "données", "0x530"],
+      ["C08", "12079", "MESURE-A", "standard", "données", "0x528"],
+      ["C09", "12080", "MESURE-A", "standard", "données", "0x52A"],
+    ] }],
+    checks: [
+      { id: "attendu", prompt: "Combien de trames correspondent exactement au plan de capture ?", hint: "Applique les cinq critères ensemble. Le premier et le dernier instants de la fenêtre n’ont pas la même règle.", explanation: "C02, C03 et C08 satisfont le canal, la fenêtre, le type, le format et la plage d’identifiants.", answer: 3 },
+      { id: "derniere", prompt: "À quel instant est enregistrée la dernière trame incluse ? Cite sa ligne.", hint: "Pars de la fin du relevé et vérifie d’abord la borne d’exclusion.", explanation: "C08 est retenue à 12079 ms. C09 tombe sur la borne exclue.", answer: 12079, unit: "ms", proof: { file: "capture-perimetre.csv", row: "C08" } },
+      { id: "format", prompt: "Quel format explique l’exclusion de la trame observée sur MESURE-A à 12040 ms ? Cite sa ligne.", hint: "Un identifiant de même valeur numérique ne présente pas forcément le format standard demandé.", explanation: "C05 est de format étendu. Le plan ne retient que les trames standard.", answer: "étendu", aliases: ["eff", "29 bits"], proof: { file: "capture-perimetre.csv", row: "C05" } },
+    ],
+  },
+  {
+    labId: 24,
+    title: "Trier trois anomalies de mesure CAN",
+    brief: "Un dossier de validation sur banc réunit un signal périodique, une comparaison de deux collecteurs et une valeur décodée. Les critères de cette séance sont un intervalle de 10 ± 2 ms, un écart entre collecteurs d’au plus 3 ms après correction et une vitesse décodée d’au plus 160 km/h dans le profil. Le dossier ne contient que des observations.",
+    steps: [
+      "Calcule les intervalles successifs du flux périodique et signale celui qui sort de la tolérance.",
+      "Corrige les deux temps du même événement en soustrayant le décalage signé, puis calcule leur écart absolu.",
+      "Quantifie le dépassement sur la valeur décodée et note le contrôle indépendant à demander avant d’attribuer une cause.",
+    ],
+    deliverable: "Trois constats distincts avec unité, référence et limite d’interprétation.",
+    evidence: [
+      { name: "cadence-equipe.csv", description: "Arrivées successives d’un signal fictif sur le point de mesure.", columns: ["Ligne", "Temps (ms)", "Signal"], rows: [
+        ["I01", "80", "état traction"], ["I02", "90", "état traction"], ["I03", "100", "état traction"], ["I04", "121", "état traction"], ["I05", "131", "état traction"],
+      ] },
+      { name: "collecteurs-correles.csv", description: "Deux relevés de l’événement K7, avec le décalage de chaque collecteur par rapport au banc.", columns: ["Ligne", "Événement", "Collecteur", "Temps brut (ms)", "Décalage signé (ms)"], rows: [
+        ["K01", "K7", "A", "109", "+9"], ["K02", "K7", "B", "98", "-4"],
+      ] },
+      { name: "extraits-decodes.csv", description: "Observations du même profil de banc après application du décodeur configuré.", columns: ["Ligne", "Temps (ms)", "Valeur décodée (km/h)", "Profil"], rows: [
+        ["V11", "100", "74", "banc-160"], ["V12", "121", "167", "banc-160"], ["V13", "131", "76", "banc-160"],
+      ] },
+    ],
+    checks: [
+      { id: "intervalle", prompt: "Quelle est la durée de l’intervalle hors tolérance ? Cite sa ligne de fin.", hint: "Teste chaque différence de temps contre les limites 8 ms et 12 ms.", explanation: "L’intervalle I03–I04 dure 121 − 100 = 21 ms. Les trois autres valent 10 ms.", answer: 21, unit: "ms", proof: { file: "cadence-equipe.csv", row: "I04" } },
+      { id: "horloges", prompt: "Quel écart absolu reste entre les deux temps K7 une fois corrigés ?", hint: "Soustrais le décalage signé à chacun des temps, y compris quand le décalage est négatif.", explanation: "Les temps corrigés sont 100 et 102 ms. L’écart de 2 ms respecte le critère de cette séance.", answer: 2, unit: "ms" },
+      { id: "depassement", prompt: "De combien la valeur hors plage dépasse-t-elle le plafond du profil ? Cite le relevé correspondant.", hint: "Compare le décodeur au plafond du banc. La différence caractérise l’observation.", explanation: "V12 affiche 167 km/h, soit 7 km/h au-dessus du plafond de 160 km/h. Une mesure indépendante et la vérification du décodeur restent nécessaires pour attribuer la cause.", answer: 7, unit: "km/h", proof: { file: "extraits-decodes.csv", row: "V12" } },
+    ],
+  },
+  {
+    labId: 25,
+    title: "Statuer sur les droits de maintenance d’un calculateur",
+    brief: "La livraison du calculateur Orbe en révision C3 est conditionnée par une revue d’interfaces. La grille locale exige l’observation de l’état de l’interface au moment prescrit. Un essai fonctionnel sur une autre révision, ou réalisé avant la transition demandée, laisse le contrôle ouvert.",
+    steps: [
+      "Compare l’interface, le mode et la transition de chaque rapport à la grille de revue.",
+      "Vérifie la révision matérielle. Classe chaque résultat parmi les écarts observés, les preuves recevables et les essais incomplets.",
+      "Compte les contrôles recevables et identifie les précisions de retest à inscrire au dossier.",
+    ],
+    deliverable: "Une décision de revue par interface, avec le contrôle terrain qui reste à couvrir.",
+    evidence: [
+      { name: "grille-interfaces.csv", description: "Critères fictifs du dossier de livraison C3.", columns: ["Réf.", "Interface", "Mode et moment", "Attendu"], rows: [
+        ["IF1", "UART", "production, en fonctionnement", "sortie de statut seule, entrée inactive"],
+        ["IF2", "SWD", "production, après redémarrage", "interface inactive"],
+        ["IF3", "JTAG", "maintenance ouverte", "accès approuvé enregistré"],
+        ["IF4", "JTAG", "production, après clôture maintenance", "interface inactive"],
+      ] },
+      { name: "rapports-interfaces.csv", description: "Retour de quatre observations de contrôle de maintenance.", columns: ["Rapport", "Réf.", "Révision", "Mode et moment", "Observé"], rows: [
+        ["M01", "IF1", "C3", "production, en fonctionnement", "sortie seule et entrée inactive"],
+        ["M02", "IF2", "C3", "production, avant redémarrage", "interface inactive"],
+        ["M03", "IF3", "C3", "maintenance ouverte", "accès approuvé, trace de revue référencée"],
+        ["M04", "IF4", "B2", "production, après clôture maintenance", "interface inactive"],
+      ] },
+    ],
+    checks: [
+      { id: "transition", prompt: "Quelle référence IFx n’a pas été observée après la transition requise ? Cite le rapport incomplet.", hint: "Compare le moment du rapport au moment attendu par la grille.", explanation: "IF2 exige l’état après redémarrage. M02 s’arrête à l’état avant redémarrage.", answer: "IF2", proof: { file: "rapports-interfaces.csv", row: "M02" } },
+      { id: "revision", prompt: "Quelle référence IFx est étayée exclusivement par une révision matérielle hors périmètre ? Cite la preuve correspondante.", hint: "La cible de livraison est C3. Repère l’essai dont la colonne Révision ne concorde pas.", explanation: "M04 documente IF4 sur B2. Le contrôle après clôture reste ouvert sur C3.", answer: "IF4", proof: { file: "rapports-interfaces.csv", row: "M04" } },
+      { id: "recevables", prompt: "Combien de contrôles documentent un résultat conforme sur C3, dans le bon mode et au bon moment ?", hint: "Une preuve doit satisfaire toutes les dimensions à la fois.", explanation: "M01 et M03 répondent à la grille. M02 et M04 ne permettent pas la clôture.", answer: 2 },
+    ],
+  },
+  {
+    labId: 26,
+    title: "Vérifier la recevabilité d’une livraison firmware",
+    brief: "Le comité doit décider si le paquet P084, candidat 5.3.4 pour la révision C2, peut être livré. Les quatre contrôles ci-dessous sont tous bloquants pour ce dossier fictif. Les valeurs H-A et H-B abrègent les empreintes dans le relevé. Toute comparaison doit viser le paquet et la version identifiés dans le registre.",
+    steps: [
+      "Vérifie la cible du manifeste contre celle du registre de livraison.",
+      "Contrôle séparément le rapport de signature, l’identité des octets et la version de la nomenclature logicielle (SBOM).",
+      "Décompte les contrôles bloquants et motive l’avis de livraison avec une pièce précise.",
+    ],
+    deliverable: "Un avis LIVRER ou BLOQUER accompagné des contrôles à reprendre sur la candidate 5.3.4.",
+    evidence: [{ name: "portail-livraison.csv", description: "Grille de sortie renseignée avec les observations figées en revue.", columns: ["Ligne", "Contrôle", "Attendu", "Relevé"], rows: [
+      ["F01", "cible", "P084 destiné à C2", "le manifeste P084 indique C2"],
+      ["F02", "authenticité", "signature du paquet P084 valide avant transfert", "rapport P084 avec résultat de signature valide avant transfert"],
+      ["F03", "intégrité après transfert", "empreinte de réception identique à H-A, référence approuvée P084", "empreinte H-B relevée à la réception de P084"],
+      ["F04", "nomenclature", "SBOM de la version 5.3.4", "SBOM fournie pour 5.3.2"],
+    ] }],
+    checks: [
+      { id: "integrite", prompt: "Quelle empreinte a été observée après transfert sur le paquet P084 ? Cite la ligne du contrôle d’intégrité.", hint: "Lis la mesure à réception puis compare-la à la référence approuvée.", explanation: "F03 donne H-B au lieu de H-A. Le résultat valide du rapport de signature n’établit pas que les octets mesurés après transfert correspondent à la référence.", answer: "H-B", proof: { file: "portail-livraison.csv", row: "F03" } },
+      { id: "sbom", prompt: "Quelle version manque dans la nomenclature logicielle fournie ? Cite la ligne pertinente.", hint: "Compare la version candidate à la version couverte par la SBOM.", explanation: "F04 ne couvre que 5.3.2. Le dossier doit inclure la SBOM de 5.3.4.", answer: "5.3.4", proof: { file: "portail-livraison.csv", row: "F04" } },
+      { id: "bloquants", prompt: "Combien de contrôles sont bloquants par écart sur ce dossier ?", hint: "Un contrôle bloquant par écart est un contrôle exigé dont le relevé ne satisfait pas l’attendu.", explanation: "F01 et F02 sont conformes au dossier. F03 et F04 présentent chacun un écart, soit deux contrôles bloquants.", answer: 2 },
+      { id: "avis", prompt: "Quel avis local faut-il émettre ? Réponds LIVRER ou BLOQUER.", hint: "Applique la règle de clôture à tous les contrôles encore en écart.", explanation: "BLOQUER. La candidate devra être revue à nouveau avec une empreinte conforme et une SBOM applicable.", answer: "BLOQUER" },
+    ],
+  },
+  {
+    labId: 27,
+    title: "Revoir les choix du démarrage sécurisé et de la récupération",
+    brief: "L’équipe de validation examine quatre démarrages. La politique locale accepte une image si sa signature est valide et son compteur supérieur ou égal à 42. Une récupération confirmée requiert les mêmes mesures pour l’image qui a effectivement démarré. Un journal arrêté au début d’une tentative laisse la récupération non établie.",
+    steps: [
+      "Évalue signature et compteur pour l’image visée par chaque décision.",
+      "Sépare le refus de l’image principale du résultat d’une récupération.",
+      "Note les cas où le journal étaye le verdict et celui qui nécessite une observation supplémentaire.",
+    ],
+    deliverable: "Un relevé par essai indiquant l’image effectivement démarrée et le statut de la preuve.",
+    evidence: [{ name: "demarrages-validation.csv", description: "Dans une tentative, la ligne de fin d’essai indique la dernière décision observée.", columns: ["Ligne", "Essai", "Image", "Signature", "Compteur", "Observation"], rows: [
+      ["B01", "N01", "principale", "valide", "42", "démarrage confirmé"],
+      ["B02", "N02", "principale", "valide", "41", "image refusée, arrêt confirmé"],
+      ["B03", "N03", "principale", "invalide", "43", "image refusée"],
+      ["B04", "N03", "récupération", "valide", "42", "démarrage confirmé"],
+      ["B05", "N04", "principale", "invalide", "44", "image refusée"],
+      ["B06", "N04", "récupération", "non relevée", "—", "tentative commencée, suite absente"],
+    ] }],
+    checks: [
+      { id: "compteur", prompt: "De combien le compteur de l’image signée valide mais refusée est-il inférieur à la limite locale ? Cite la ligne du refus.", hint: "Calcule la différence entre le minimum inclusif et le compteur observé.", explanation: "B02 présente un compteur de 41, soit 1 sous le minimum de 42. Le refus est cohérent malgré une signature valide.", answer: 1, proof: { file: "demarrages-validation.csv", row: "B02" } },
+      { id: "recuperation", prompt: "Quel essai Nx démontre un démarrage en récupération conforme à la politique locale ? Cite la décision sur la bonne image.", hint: "Le refus de la principale précède l’observation d’une image de récupération signée et suffisamment récente.", explanation: "En N03, B04 établit la signature valide, le compteur au minimum et le démarrage effectif de la récupération.", answer: "N03", proof: { file: "demarrages-validation.csv", row: "B04" } },
+      { id: "preuve-manquante", prompt: "Pour quel essai Nx le résultat de la récupération reste-t-il non établi ?", hint: "Cherche une récupération déclenchée sans mesure de l’image finale ni issue de démarrage.", explanation: "N04 s’arrête en B06 sur le lancement de la récupération. L’issue reste inconnue.", answer: "N04" },
+    ],
+  },
+  {
+    labId: 28,
+    title: "Réconcilier les résultats SecOC avec la remise à l’application",
+    brief: "Le banc compare les résultats de réception SecOC et la remise effective des mesures à l’application. Le verdict local « remis » exige des contrôles de fraîcheur et d’authenticité réussis ainsi qu’une trace de réception applicative de même référence. Les différents journaux peuvent contenir des références voisines.",
+    steps: [
+      "Repère le premier contrôle concluant ou bloquant côté réception.",
+      "Rapproche les deux journaux par référence de réception et par version de banc.",
+      "Distingue une remise démontrée d’une vérification positive sans preuve applicative.",
+    ],
+    deliverable: "Une note de revue indiquant l’étape atteinte et la preuve requise pour chaque réception.",
+    evidence: [
+      { name: "reception-secoc.csv", description: "Rapport de réception normalisé, sans clés ni contenu de message.", columns: ["Ligne", "Réception", "Banc", "Fraîcheur", "Authenticité", "Résultat de réception"], rows: [
+        ["S01", "RX-14", "L28-A", "valide", "valide", "vérifiée"],
+        ["S02", "RX-15", "L28-A", "indisponible", "non exécutée", "interrompue avant vérification d’authenticité"],
+        ["S03", "RX-16", "L28-A", "valide", "invalide", "rejetée"],
+        ["S04", "RX-17", "L28-A", "valide", "valide", "vérifiée"],
+      ] },
+      { name: "journal-application.csv", description: "Liste limitée aux remises observées dans les deux bancs.", columns: ["Ligne", "Réception", "Banc", "État"], rows: [
+        ["A01", "RX-14", "L28-A", "remise confirmée"],
+        ["A02", "RX-17", "L28-B", "remise confirmée"],
+        ["A03", "RX-18", "L28-A", "remise confirmée"],
+      ] },
+    ],
+    checks: [
+      { id: "rupture", prompt: "Quel contrôle manque en premier pour RX-15 ? Cite la ligne de réception.", hint: "Cherche pourquoi la vérification d’authenticité n’a pas été exécutée.", explanation: "La fraîcheur est indisponible en S02. Le résultat d’authenticité n’est donc pas établi par cette ligne.", answer: "fraîcheur", aliases: ["contrôle de fraîcheur", "fraîcheur indisponible"], proof: { file: "reception-secoc.csv", row: "S02" } },
+      { id: "remises", prompt: "Combien de réceptions vérifiées dans L28-A ont une preuve de remise applicative de même référence et de même banc ?", hint: "Utilise deux clés de rapprochement. Une référence égale sur un autre banc ne suffit pas.", explanation: "Seule RX-14 est vérifiée et jointe à une preuve de remise sur L28-A, en A01.", answer: 1, proof: { file: "journal-application.csv", row: "A01" } },
+      { id: "couverture", prompt: "Quelle réception vérifiée figure aussi dans le journal applicatif, mais uniquement pour l’autre banc ? Entre RX-xx et cite la ligne de l’autre banc.", hint: "Compare le banc inscrit sur la ligne d’application à celui du résultat de réception.", explanation: "RX-17 est vérifiée sur L28-A. A02 documente L28-B, ce qui laisse la remise sur L28-A non établie.", answer: "RX-17", proof: { file: "journal-application.csv", row: "A02" } },
+    ],
+  },
+  {
+    labId: 29,
+    title: "Choisir un seuil IDS sur un jeu de validation figé",
+    brief: "L’intégration SIL compare les seuils A = 0,55 et B = 0,72. Une alerte correspond à un score supérieur ou égal au seuil. Pour cette validation, il faut détecter au moins cinq anomalies sur six, générer au plus deux fausses alertes et détecter chaque anomalie retenue en 65 ms maximum. Le jeu contient six fenêtres anormales et six fenêtres normales.",
+    steps: [
+      "Pour chacun des deux seuils, classe les fenêtres à partir du score et de l’étiquette de référence.",
+      "Calcule le rappel (anomalies détectées / anomalies de référence), compte les fausses alertes et trouve le délai maximal parmi les anomalies détectées.",
+      "Choisis le seuil admissible sur ce jeu et note que la décision reste à vérifier sur un autre jeu étiqueté.",
+    ],
+    deliverable: "Une comparaison des deux seuils avec effectifs, rappel, délai, décision et limite du jeu.",
+    evidence: [{ name: "fenetres-sil.csv", description: "Le délai associé à une anomalie compte seulement quand le seuil déclenche une alerte sur cette fenêtre.", columns: ["Fenêtre", "Référence", "Score", "Délai (ms)"], rows: [
+      ["W01", "anormale", "0.90", "25"], ["W02", "normale", "0.14", "—"],
+      ["W03", "anormale", "0.72", "35"], ["W04", "normale", "0.72", "—"],
+      ["W05", "anormale", "0.63", "50"], ["W06", "normale", "0.58", "—"],
+      ["W07", "anormale", "0.94", "29"], ["W08", "normale", "0.16", "—"],
+      ["W09", "anormale", "0.58", "65"], ["W10", "normale", "0.44", "—"],
+      ["W11", "anormale", "0.30", "47"], ["W12", "normale", "0.19", "—"],
+    ] }],
+    checks: [
+      { id: "rappel", prompt: "Quel rappel donne A en pourcentage, arrondi à une décimale ?", hint: "Le dénominateur est le nombre de fenêtres anormales de référence. L’arrondi se fait après multiplication par 100.", explanation: "A détecte W01, W03, W05, W07 et W09 sur six anomalies, soit 83,3 %.", answer: 83.3, unit: "%" },
+      { id: "fausses", prompt: "Combien de fausses alertes produit B ? Cite la fenêtre qui satisfait la condition de déclenchement.", hint: "Ne considère que les fenêtres normales. Un score égal au seuil déclenche l’alerte.", explanation: "W04 est la seule fenêtre normale dont le score atteint 0,72.", answer: 1, proof: { file: "fenetres-sil.csv", row: "W04" } },
+      { id: "delai", prompt: "Quel délai maximal A observe-t-il sur les anomalies détectées ? Cite la fenêtre correspondante.", hint: "Ne prends le maximum que dans les fenêtres anormales dont le score atteint le seuil A.", explanation: "Le maximum pour A vaut 65 ms sur W09. La limite de cette validation est inclusive.", answer: 65, unit: "ms", proof: { file: "fenetres-sil.csv", row: "W09" } },
+      { id: "choix", prompt: "Quel seuil retiens-tu pour la validation suivante ? Réponds A ou B.", hint: "Vérifie simultanément le nombre d’anomalies détectées, les fausses alertes et le délai maximal.", explanation: "A détecte 5/6 anomalies, produit 2 fausses alertes et atteint 65 ms. B est plus sélectif, mais ne détecte que 3/6 anomalies. Le choix A vaut pour ce jeu de validation.", answer: "A", aliases: ["seuil A"] },
+    ],
+  },
+];
