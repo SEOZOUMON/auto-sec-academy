@@ -5,10 +5,14 @@ import { memberCookie, memberFromCookie } from "./lib/memberSession";
 import { safeReturnPath } from "./lib/returnPath";
 
 const privateCache = "private, no-store";
+const developmentRuntimeAssets = new Set([
+  "static/chunks/app-pages-internals.js",
+  "static/chunks/_app-pages-browser_node_modules_next_dist_client_dev_noop-turbopack-hmr_js.js",
+]);
 
 function publicAsset(path: string) {
   const asset = path.slice("/_next/".length);
-  if (process.env.NODE_ENV === "development" && asset === "static/chunks/app-pages-internals.js") return true;
+  if (process.env.NODE_ENV === "development" && developmentRuntimeAssets.has(asset)) return true;
   try {
     const dist = join(process.cwd(), ".next");
     const app = JSON.parse(readFileSync(join(dist, "app-build-manifest.json"), "utf8"));
