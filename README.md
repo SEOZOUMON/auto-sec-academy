@@ -47,7 +47,8 @@ Le téléchargement est conservé dans le cache local et sa somme SHA-256 est v�
 .\scripts\prepare-linux-lab.ps1
 ```
 
-La VM temporaire n’a ni carte réseau ni dossier hôte partagé. Les commandes
+Chaque VM temporaire utilise un réseau VirtualBox interne à sa session, sans
+route vers Internet ni dossier hôte partagé. Les commandes
 `sudo apt update` et `sudo apt install autosec-lab-data` utilisent le dépôt local
 du Lab. Ce dépôt fournit un paquet pédagogique de mesures synthétiques.
 **Réinitialiser le Lab** remplace la VM et ses fichiers. Deux sessions locales
