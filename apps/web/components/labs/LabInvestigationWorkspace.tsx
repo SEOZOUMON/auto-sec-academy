@@ -78,7 +78,7 @@ export default function LabInvestigationWorkspace({ labId, accountId, onValidate
   }
 
   function editAnswer(id: string, edit: Partial<Answer>) {
-    const next = { ...answers, [id]: { value: "", ...answers[id], ...edit } };
+    const next = { ...answers, [id]: { ...(answers[id] ?? { value: "" }), ...edit } };
     setAnswers(next);
     setResult(undefined);
     setMessage("");
