@@ -1,15 +1,30 @@
 import asyncio
+import csv
 from io import BytesIO
 import json
 from pathlib import Path
 import tempfile
 from unittest import TestCase
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pycdlib import PyCdlib
 from starlette.requests import Request
 
-from app.linux_lab import Runner, Session, authorized_session, create_seed, local_request, sessions
+from app.linux_lab import Runner, Session, authorized_session, create_seed, local_request, router, sessions
+
+
+def make_profiles(folder: Path) -> Path:
+    profiles = folder / "linuxLabProfiles.json"
+    profiles.write_text(json.dumps({
+        "2": {"columns": ["ligne", "vitesse_reference_kmh"], "rows": [["R02", 30]],
+              "starter": "# Compare la référence de vitesse.\n"},
+        "3": {"columns": ["ligne", "delai_ms"], "rows": [["R03, témoin", 15]],
+              "starter": "# Analyse le journal des délais.\n"},
+    }), encoding="utf-8")
+    return profiles
 
 
 class LinuxLabTest(TestCase):
@@ -58,6 +73,7 @@ class LinuxLabTest(TestCase):
                 config = json.loads(user_data.getvalue().split(b"\n", 1)[1])
                 files = {item["path"]: item["content"] for item in config["write_files"]}
                 self.assertIn("0,0,0", files["/home/student/mesures.csv"])
+                self.assertTrue(files["/home/student/mesures.csv"].startswith("temps_s,vitesse_kmh,rpm\n"))
                 self.assertIn("49,2250", files["/home/student/mesures.csv"])
                 self.assertIn('open("mesures.csv"', files["/home/student/atelier.py"])
                 network = BytesIO()
@@ -68,6 +84,73 @@ class LinuxLabTest(TestCase):
                 self.assertNotIn("nameservers", lab_interface)
             finally:
                 iso.close()
+
+    def test_each_profile_seeds_its_own_csv_and_python_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            profiles = make_profiles(directory)
+            expected = {
+                2: (["ligne", "vitesse_reference_kmh"], ["R02", "30"], "référence de vitesse"),
+                3: (["ligne", "delai_ms"], ["R03, témoin", "15"], "journal des délais"),
+            }
+            with patch("app.linux_lab.lab_profiles", profiles):
+                for lab_id, (header, row, snippet) in expected.items():
+                    with self.subTest(lab=lab_id):
+                        path = directory / f"lab-{lab_id}.iso"
+                        create_seed(path, uuid4(), lab_id)
+                        iso = PyCdlib()
+                        iso.open(str(path))
+                        try:
+                            user_data = BytesIO()
+                            iso.get_file_from_iso_fp(user_data, rr_path="/user-data")
+                            config = json.loads(user_data.getvalue().split(b"\n", 1)[1])
+                            files = {entry["path"]: entry["content"] for entry in config["write_files"]}
+                            self.assertEqual(list(csv.reader(files["/home/student/mesures.csv"].splitlines())), [header, row])
+                            self.assertIn(snippet, files["/home/student/atelier.py"])
+                        finally:
+                            iso.close()
+
+    def test_create_session_preserves_legacy_default_and_only_accepts_labs_1_to_3(self):
+        app = FastAPI()
+        app.include_router(router)
+
+        @app.middleware("http")
+        async def use_loopback(request, call_next):
+            request.scope["client"] = ("127.0.0.1", 49152)
+            return await call_next(request)
+
+        prefix = "/api/v1/linux-lab/sessions"
+        headers = {"Origin": "http://localhost:3000"}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runner = Runner("test-vbox", root / "base.vmdk", root)
+            profiles = make_profiles(root)
+            with (
+                patch("app.linux_lab.lab_profiles", profiles),
+                patch.dict(sessions, clear=True),
+                patch.object(Runner, "configured", return_value=runner),
+                patch.object(Session, "start", new_callable=AsyncMock) as boot,
+                patch("app.linux_lab.editor_operation", new_callable=AsyncMock, return_value={"source": "", "labId": 99}),
+                TestClient(app) as client,
+            ):
+                for value in (0, 4, True, 2.0, "2", None):
+                    with self.subTest(disallowed=value):
+                        response = client.post(prefix, headers=headers, json={"labId": value})
+                        self.assertEqual(response.status_code, 422)
+                boot.assert_not_awaited()
+                for lab_id, params in ((1, {}), (2, {"json": {"labId": 2}}), (3, {"json": {"labId": 3}})):
+                    with self.subTest(allowed=lab_id):
+                        response = client.post(prefix, headers=headers, **params)
+                        self.assertEqual(response.status_code, 201)
+                        data = response.json()
+                        self.assertEqual(data["labId"], lab_id)
+                        path = f"{prefix}/{data['id']}"
+                        authorization = {**headers, "Authorization": f"Bearer {data['token']}"}
+                        contents = client.get(f"{path}/python", headers=authorization)
+                        self.assertEqual(contents.status_code, 200)
+                        self.assertEqual(contents.json(), {"source": "", "labId": lab_id})
+                        self.assertEqual(client.delete(path, headers=authorization).status_code, 200)
+                self.assertEqual(boot.await_count, 3)
 
     def test_editor_ignores_early_terminal_echo(self):
         class EchoingSerial:

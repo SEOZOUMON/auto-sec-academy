@@ -1,0 +1,34 @@
+{
+  "2": {
+    "description": "Compare la vitesse affichée et la mesure du banc sur une chronologie commune.",
+    "columns": ["ref", "temps_s", "vitesse_affichee_kmh", "rpm", "vitesse_reference_kmh"],
+    "samples": [
+      { "row": "V01", "time": 0, "speed": 0, "rpm": 0, "referenceSpeed": 0 },
+      { "row": "V02", "time": 1, "speed": 18, "rpm": 1300, "referenceSpeed": 18 },
+      { "row": "V03", "time": 2, "speed": 35, "rpm": 1790, "referenceSpeed": 34 },
+      { "row": "V04", "time": 3, "speed": 69, "rpm": 1840, "referenceSpeed": 38 },
+      { "row": "V05", "time": 4, "speed": 69, "rpm": 2080, "referenceSpeed": 43 },
+      { "row": "V06", "time": 5, "speed": 47, "rpm": 2250, "referenceSpeed": 48 },
+      { "row": "V07", "time": 6, "speed": 22, "rpm": 1400, "referenceSpeed": 22 },
+      { "row": "V08", "time": 7, "speed": 0, "rpm": 850, "referenceSpeed": 0 }
+    ],
+    "rows": [["V01", 0, 0, 0, 0], ["V02", 1, 18, 1300, 18], ["V03", 2, 35, 1790, 34], ["V04", 3, 69, 1840, 38], ["V05", 4, 69, 2080, 43], ["V06", 5, 47, 2250, 48], ["V07", 6, 22, 1400, 22], ["V08", 7, 0, 850, 0]],
+    "starter": "import csv\n\nwith open('mesures.csv', newline='', encoding='utf-8') as fichier:\n    mesures = list(csv.DictReader(fichier))\n\nprint(f'{len(mesures)} mesures synchronisées')\nprint('Colonnes :', ', '.join(mesures[0]))\n# Calcule ensuite l’écart absolu entre les deux vitesses pour chaque référence.\n"
+  },
+  "3": {
+    "description": "Rejoue les temps de livraison mesurés sur le banc et compare-les au budget de 40 ms.",
+    "columns": ["ref", "temps_s", "vitesse_kmh", "rpm", "retard_ms"],
+    "samples": [
+      { "row": "D01", "time": 0, "speed": 0, "rpm": 0, "delay": 12 },
+      { "row": "D02", "time": 1, "speed": 18, "rpm": 1400, "delay": 17 },
+      { "row": "D03", "time": 2, "speed": 30, "rpm": 1600, "delay": 40 },
+      { "row": "D04", "time": 3, "speed": 35, "rpm": 1700, "delay": 58 },
+      { "row": "D05", "time": 4, "speed": 38, "rpm": 1760, "delay": 81 },
+      { "row": "D06", "time": 5, "speed": 40, "rpm": 1810, "delay": 39 },
+      { "row": "D07", "time": 6, "speed": 26, "rpm": 1630, "delay": 28 },
+      { "row": "D08", "time": 7, "speed": 0, "rpm": 850, "delay": 20 }
+    ],
+    "rows": [["D01", 0, 0, 0, 12], ["D02", 1, 18, 1400, 17], ["D03", 2, 30, 1600, 40], ["D04", 3, 35, 1700, 58], ["D05", 4, 38, 1760, 81], ["D06", 5, 40, 1810, 39], ["D07", 6, 26, 1630, 28], ["D08", 7, 0, 850, 20]],
+    "starter": "import csv\n\nwith open('mesures.csv', newline='', encoding='utf-8') as fichier:\n    mesures = list(csv.DictReader(fichier))\n\nbudget_ms = 40\nprint(f'{len(mesures)} mesures, budget de livraison : {budget_ms} ms')\nprint('Colonnes :', ', '.join(mesures[0]))\n# Compare les retards au budget et repère le retour à une valeur conforme.\n"
+  }
+}

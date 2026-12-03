@@ -32,12 +32,23 @@ Docker Compose démarre aussi PostgreSQL sur le port `5432`.
 docker compose up --build
 ```
 
-## Atelier Linux du Lab 01
+## Missions des Labs 02 à 29
 
-Dans le [Lab 01](http://localhost:3000/labs/1), ouvre **Atelier Linux** et clique sur
-**Démarrer Ubuntu**. Le terminal Bash et l’éditeur utilisent le même dossier
-Ubuntu. Exécute `atelier.py` pour analyser les mesures de `mesures.csv`, ou lis
-la même série dans le tableau de bord virtuel.
+Chaque mission propose un dossier original à analyser et des critères de recette
+propres au scénario. Les pièces de preuve se consultent dans le navigateur et se
+téléchargent en CSV. Pour valider la mission, vérifie tous tes résultats et
+sélectionne la ligne de preuve lorsqu’elle est demandée. L’atelier fournit un
+retour par vérification et un rapport Markdown pour ta note de restitution.
+Les exercices interactifs de mesure restent accessibles dans les Labs 10 à 29.
+
+## Atelier Linux des Labs 01 à 03
+
+Dans le [Lab 01](http://localhost:3000/labs/1), le [Lab 02](http://localhost:3000/labs/2)
+ou le [Lab 03](http://localhost:3000/labs/3), clique sur **Démarrer Ubuntu**.
+Le terminal Bash et l’éditeur utilisent le même dossier Ubuntu. Chaque Lab ouvre
+sa propre session et fournit son fichier `mesures.csv` et son script `atelier.py`.
+Le combiné rejoue les mesures synthétiques du dossier. Le Lab 02 compare les
+vitesses affichées et de référence. Le Lab 03 examine les retards de livraison.
 
 Le moteur local actuel utilise VirtualBox sur Windows. Depuis PowerShell, prépare
 l’image Ubuntu officielle, puis démarre le frontend et FastAPI comme d’habitude.

@@ -2,8 +2,9 @@
 
 import asyncio
 from contextlib import asynccontextmanager, suppress
+import csv
 from dataclasses import dataclass, field
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 import logging
 import os
@@ -30,6 +31,7 @@ console_limit = 32768
 rpc_limit = 262144
 module_dir = Path(__file__).resolve().parent
 lab_data = module_dir.parents[1] / "web" / "data" / "linuxLabTelemetry.json"
+lab_profiles = lab_data.with_name("linuxLabProfiles.json")
 
 
 class RunnerUnavailable(Exception):
@@ -92,11 +94,23 @@ def session_mac(session_id: UUID):
     return "02" + session_id.hex[:10]
 
 
-def create_seed(destination: Path, session_id: UUID):
-    samples = json.loads(lab_data.read_text(encoding="utf-8"))
-    csv_file = "temps_s,vitesse_kmh,rpm\n" + "".join(
-        f"{sample['time']},{sample['speed']},{sample['rpm']}\n" for sample in samples
-    )
+def guest_exercise_files(lab_id: int) -> tuple[str, str]:
+    csv_content = StringIO(newline="")
+    writer = csv.writer(csv_content, lineterminator="\n")
+    if lab_id == 1:
+        samples = json.loads(lab_data.read_text(encoding="utf-8"))
+        writer.writerow(("temps_s", "vitesse_kmh", "rpm"))
+        writer.writerows((sample["time"], sample["speed"], sample["rpm"]) for sample in samples)
+        return csv_content.getvalue(), starter
+
+    profile = json.loads(lab_profiles.read_text(encoding="utf-8"))[str(lab_id)]
+    writer.writerow(profile["columns"])
+    writer.writerows(profile["rows"])
+    return csv_content.getvalue(), profile["starter"]
+
+
+def create_seed(destination: Path, session_id: UUID, lab_id: int = 1):
+    csv_file, python_file = guest_exercise_files(lab_id)
     service = """[Unit]
 Description=AutoSec Academy Python editor
 [Service]
@@ -119,7 +133,7 @@ ExecStart=-/sbin/agetty --autologin student --noclear %I 115200 xterm-256color
         {"path": "/etc/systemd/system/autosec-python.service", "content": service},
         {"path": "/etc/systemd/system/serial-getty@ttyS0.service.d/autosec.conf", "content": serial},
         {"path": "/home/student/mesures.csv", "content": csv_file, "owner": "student:student", "defer": True},
-        {"path": "/home/student/atelier.py", "content": starter, "owner": "student:student", "defer": True},
+        {"path": "/home/student/atelier.py", "content": python_file, "owner": "student:student", "defer": True},
     ]
     cloud_config = {
         "users": [{"name": "student", "shell": "/bin/bash", "groups": "dialout", "lock_passwd": True,
@@ -173,6 +187,7 @@ class Session:
     id: UUID
     token: str
     runner: Runner
+    lab_id: int = field(default=1, kw_only=True)
     created: float = field(default_factory=time.monotonic)
     touched: float = field(default_factory=time.monotonic)
     boot: asyncio.Task | None = None
@@ -201,7 +216,7 @@ class Session:
         self.owns_folder = True
         seed = self.folder / "seed.iso"
         disk = self.folder / "ubuntu.vdi"
-        await asyncio.to_thread(create_seed, seed, self.id)
+        await asyncio.to_thread(create_seed, seed, self.id, self.lab_id)
         await self.runner.vbox("createvm", "--name", self.name, "--ostype", "Ubuntu_64",
                                "--basefolder", str(self.folder), "--register")
         self.registered = True
@@ -339,6 +354,10 @@ class PythonSource(BaseModel):
     source: str = Field(max_length=32768)
 
 
+class SessionRequest(BaseModel):
+    labId: int = Field(default=1, strict=True, ge=1, le=3)
+
+
 @router.get("/status")
 async def status(request: Request):
     require_local(request)
@@ -346,18 +365,21 @@ async def status(request: Request):
 
 
 @router.post("/sessions", status_code=201)
-async def start(request: Request):
+async def start(request: Request, body: SessionRequest | None = None):
     require_local(request)
+    lab_id = body.labId if body is not None else 1
     runner = Runner.configured()
     if runner is None:
         raise HTTPException(503, "Le moteur Ubuntu local est indisponible.")
+    if lab_id != 1 and not lab_profiles.is_file():
+        raise HTTPException(503, "Les données de cet atelier Linux sont indisponibles.")
     async with manager_lock:
         if len(sessions) >= max_sessions:
             raise HTTPException(429, "Les deux places Linux locales sont occupées.")
-        session = Session(uuid4(), secrets.token_urlsafe(32), runner)
+        session = Session(uuid4(), secrets.token_urlsafe(32), runner, lab_id=lab_id)
         sessions[session.id] = session
         session.boot = asyncio.create_task(session.start())
-    return {"id": session.id, "token": session.token}
+    return {"id": session.id, "token": session.token, "labId": session.lab_id}
 
 
 @router.delete("/sessions/{session_id}")
@@ -390,7 +412,8 @@ async def editor_operation(session: Session, action: str, source=None):
 async def python_read(request: Request, session_id: UUID, authorization: str = Header(default="")):
     session = require_session(request, session_id, authorization)
     await editor_operation(session, "ping")
-    return await editor_operation(session, "read")
+    contents = await editor_operation(session, "read")
+    return {**contents, "labId": session.lab_id}
 
 
 @router.put("/sessions/{session_id}/python")

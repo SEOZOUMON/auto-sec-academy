@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { isMeasurementLabEngine, labs, type LabCategory, type LabDifficulty } from "../../data/labs";
+import { labs, type LabCategory, type LabDifficulty } from "../../data/labs";
 import { useLearningProgress } from "../../lib/learningSession";
 
 const filters: Array<"Tout" | LabDifficulty> = ["Tout", "Débutant", "Intermédiaire", "Avancé", "Expert"];
@@ -29,8 +29,8 @@ export default function LabsPage() {
         <p className="eyebrow">HANDS-ON · ICSIM LABS</p>
         <h1>Laboratoires automobiles virtuels</h1>
         <p className="heroText">
-          Un environnement isolé inspiré d’ICSim et de TryHackMe pour analyser
-          CAN, diagnostiquer un ECU et valider des objectifs par flags.
+          Analyse des captures et des dossiers ECU, justifie tes décisions avec les pièces de preuve
+          et vérifie tes résultats. Les trois premiers Labs proposent aussi un atelier Ubuntu.
         </p>
         <Link className="secondaryButton" href="/demo/fr">Découvrir le parcours de validation ECU</Link>
       </header>
@@ -60,7 +60,7 @@ export default function LabsPage() {
               <span className="available">{lab.difficulty}</span>
               <span className="progress">{lab.estimatedMinutes} min · {lab.points} pts</span>
             </div>
-            <p className="labType">LAB {String(lab.id).padStart(2, "0")} · {lab.category}{!isMeasurementLabEngine(lab.engine) && ` · ${lab.engine}`}</p>
+            <p className="labType">LAB {String(lab.id).padStart(2, "0")} · {lab.category}{lab.id <= 3 && " · Ubuntu"}</p>
             <h2>{lab.title}</h2>
             <p>{lab.description}</p>
             <div className="objectiveBox">
@@ -68,7 +68,7 @@ export default function LabsPage() {
               <span>{lab.objectives}</span>
             </div>
             <div className="labCardActions">
-              <Link className="primaryButton" href={`/labs/${lab.id}`}>Ouvrir le workspace</Link>
+              <Link className="primaryButton" href={`/labs/${lab.id}`}>Ouvrir le Lab</Link>
               {validated.includes(lab.flag) && <span className="validatedBadge">✓ Validé</span>}
             </div>
           </article>

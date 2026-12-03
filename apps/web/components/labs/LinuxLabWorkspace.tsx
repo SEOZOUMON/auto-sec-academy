@@ -3,10 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import samples from "../../data/linuxLabTelemetry.json";
+import profiles from "../../data/linuxLabProfiles.json";
+import defaultSamples from "../../data/linuxLabTelemetry.json";
 import styles from "./LinuxLabWorkspace.module.css";
 
-type Lease = { id: string; token: string };
+type LinuxLabId = 1 | 2 | 3;
+type Lease = { id: string; token: string; labId: LinuxLabId };
+type SourceReply = { source: string; labId: LinuxLabId };
+type Sample = { time: number; speed: number; rpm: number; row?: string; referenceSpeed?: number; delay?: number };
 type PythonResult = { output: string; exitCode: number; timedOut: boolean; truncated: boolean };
 
 const api = "http://127.0.0.1:8000/api/v1/linux-lab";
@@ -83,7 +87,9 @@ function LinuxTerminal({ lease }: { lease: Lease }) {
   );
 }
 
-function SyntheticDashboard() {
+function SyntheticDashboard({ labId }: { labId: LinuxLabId }) {
+  const profile = labId === 1 ? undefined : profiles[labId];
+  const samples: Sample[] = profile?.samples ?? defaultSamples;
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const sample = samples[index];
@@ -102,17 +108,19 @@ function SyntheticDashboard() {
   return (
     <section className={`${styles.panel} ${styles.dashboard}`} aria-labelledby="linux-virtual-dashboard">
       <h3 id="linux-virtual-dashboard">Tableau de bord virtuel</h3>
-      <p className={styles.hint}>Mesures synthétiques de l’atelier, également disponibles dans <code>mesures.csv</code>.</p>
+      <p className={styles.hint}>{profile?.description ?? "Mesures synthétiques de l’atelier."} Le fichier <code>mesures.csv</code> contient les mêmes données.</p>
       <div className={styles.gauges}>
         <div><span>Vitesse</span><strong>{sample.speed}</strong><small>km/h</small></div>
         <div><span>Compte-tours</span><strong>{sample.rpm}</strong><small>tr/min</small></div>
+        {sample.referenceSpeed !== undefined && <div><span>Vitesse de référence</span><strong>{sample.referenceSpeed}</strong><small>km/h</small></div>}
+        {sample.delay !== undefined && <div><span>Retard de livraison</span><strong>{sample.delay}</strong><small>ms</small></div>}
       </div>
       <div className={styles.transport}>
         <button className="secondaryButton" type="button" onClick={() => {
           if (!playing && index === last) setIndex(0);
           setPlaying(!playing);
         }}>{playing ? "Pause" : "Lire les mesures"}</button>
-        <label>Temps <output>{sample.time} s</output>
+        <label>Temps <output>{sample.time} s{sample.row ? ` · ${sample.row}` : ""}</output>
           <input type="range" min={0} max={last} value={index} onChange={(event) => {
             setPlaying(false);
             setIndex(Number(event.target.value));
@@ -123,7 +131,7 @@ function SyntheticDashboard() {
   );
 }
 
-export default function LinuxLabWorkspace({ accountId }: { accountId: string | null }) {
+export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId: string | null; labId?: LinuxLabId }) {
   const [available, setAvailable] = useState<boolean | null>(null);
   const [lease, setLease] = useState<Lease | null>(null);
   const [source, setSource] = useState("");
@@ -132,7 +140,7 @@ export default function LinuxLabWorkspace({ accountId }: { accountId: string | n
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<PythonResult | null>(null);
-  const key = `autosec-linux-lab-01:${accountId ?? "guest"}`;
+  const key = `autosec-linux-lab-${String(labId).padStart(2, "0")}:${accountId ?? "guest"}`;
   const current = useRef<Lease | null>(null);
 
   useEffect(() => {
@@ -144,12 +152,19 @@ export default function LinuxLabWorkspace({ accountId }: { accountId: string | n
       if (!ready) return;
       const stored = window.sessionStorage.getItem(key);
       if (!stored) return;
-      const previous = JSON.parse(stored) as Lease;
+      const storedLease = JSON.parse(stored) as Partial<Lease> | null;
+      if (!storedLease?.id || !storedLease.token || (storedLease.labId ?? 1) !== labId) {
+        window.sessionStorage.removeItem(key);
+        return;
+      }
+      const previous = { id: storedLease.id, token: storedLease.token, labId };
       current.current = previous;
-      setLease(previous);
+      setWorking(true);
       try {
-        const { source: saved } = await request<{ source: string }>(`/sessions/${previous.id}/python`, undefined, previous);
+        const { source: saved, labId: sessionLab } = await request<SourceReply>(`/sessions/${previous.id}/python`, undefined, previous);
+        if (sessionLab !== labId) throw new LabRequestError("Cette session appartient à un autre Lab.", 404);
         if (active && current.current === previous) {
+          setLease(previous);
           setSource(saved);
           setEditorReady(true);
         }
@@ -161,14 +176,17 @@ export default function LinuxLabWorkspace({ accountId }: { accountId: string | n
             window.sessionStorage.removeItem(key);
             setMessage("La session précédente a expiré.");
           } else {
+            setLease(previous);
             setError(cause instanceof Error ? cause.message : "L’éditeur Python est indisponible.");
           }
         }
+      } finally {
+        if (active) setWorking(false);
       }
     }
     void restore().catch(() => { if (active) setAvailable(false); });
     return () => { active = false; };
-  }, [key]);
+  }, [key, labId]);
 
   async function changeSession(action: "start" | "reset" | "end") {
     const prompt = action === "end" ? "Fermer la session Ubuntu ?" : "Réinitialiser Ubuntu ?";
@@ -196,11 +214,13 @@ export default function LinuxLabWorkspace({ accountId }: { accountId: string | n
         return;
       }
       setMessage("Préparation d’Ubuntu…");
-      const next = await request<Lease>("/sessions", { method: "POST" });
+      const next = await request<Lease>("/sessions", { method: "POST", body: JSON.stringify({ labId }) });
+      if (next.labId !== labId) throw new Error("Ubuntu a répondu pour un autre Lab.");
       window.sessionStorage.setItem(key, JSON.stringify(next));
       current.current = next;
       setLease(next);
-      const { source: starter } = await request<{ source: string }>(`/sessions/${next.id}/python`, undefined, next);
+      const { source: starter, labId: sessionLab } = await request<SourceReply>(`/sessions/${next.id}/python`, undefined, next);
+      if (sessionLab !== labId) throw new Error("L’éditeur a répondu pour un autre Lab.");
       setSource(starter);
       setEditorReady(true);
       setMessage("Session Ubuntu prête.");
@@ -220,7 +240,8 @@ export default function LinuxLabWorkspace({ accountId }: { accountId: string | n
     try {
       const path = `/sessions/${lease.id}/python`;
       if (action === "read") {
-        const { source: saved } = await request<{ source: string }>(path, undefined, lease);
+        const { source: saved, labId: sessionLab } = await request<SourceReply>(path, undefined, lease);
+        if (sessionLab !== labId) throw new Error("L’éditeur a répondu pour un autre Lab.");
         setSource(saved);
         setMessage("Fichier relu depuis Ubuntu.");
       } else if (action === "save") {
@@ -276,7 +297,7 @@ export default function LinuxLabWorkspace({ accountId }: { accountId: string | n
           <p className={styles.hint}><code>sudo apt update</code> actualise l’index APT local du Lab.</p>
           {lease ? <LinuxTerminal key={lease.id} lease={lease} /> : <div className={styles.terminalEmpty}>Démarre Ubuntu pour ouvrir le terminal.</div>}
         </section>
-        <SyntheticDashboard />
+        <SyntheticDashboard labId={labId} />
       </div>
     </section>
   );

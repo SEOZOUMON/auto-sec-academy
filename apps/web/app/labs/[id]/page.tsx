@@ -5,6 +5,7 @@ import { use, useEffect, useState, type ComponentType } from "react";
 import CanCaptureWorkspace from "../../../components/labs/CanCaptureWorkspace";
 import DiagnosticCaptureWorkspace from "../../../components/labs/DiagnosticCaptureWorkspace";
 import LinCaptureWorkspace from "../../../components/labs/LinCaptureWorkspace";
+import LabInvestigationWorkspace from "../../../components/labs/LabInvestigationWorkspace";
 import LinuxLabWorkspace from "../../../components/labs/LinuxLabWorkspace";
 import FlexRayCaptureWorkspace from "../../../components/labs/FlexRayCaptureWorkspace";
 import EthernetCaptureWorkspace from "../../../components/labs/EthernetCaptureWorkspace";
@@ -23,12 +24,7 @@ import BootReviewWorkspace from "../../../components/labs/BootReviewWorkspace";
 import SecocReviewWorkspace from "../../../components/labs/SecocReviewWorkspace";
 import IdsReviewWorkspace from "../../../components/labs/IdsReviewWorkspace";
 import ICSimWorkspace from "../../../components/labs/ICSimWorkspace";
-import UDSWorkspace from "../../../components/labs/UDSWorkspace";
-import TARAWorkspace from "../../../components/labs/TARAWorkspace";
-import ReverseWorkspace from "../../../components/labs/ReverseWorkspace";
-import SilHilWorkspace from "../../../components/labs/SilHilWorkspace";
 import SilIdsAssessment from "../../../components/labs/SilIdsAssessment";
-import SecOcOtaWorkspace from "../../../components/labs/SecOcOtaWorkspace";
 import { getLab, isMeasurementLabEngine, labs, type LabDefinition, type MeasurementLabEngine } from "../../../data/labs";
 import { useProgressAccount } from "../../../lib/learningSession";
 import { hasValidatedFlag, isLocalProgressAccount, saveValidatedFlag, syncLabFlag } from "../../../lib/storage";
@@ -92,6 +88,7 @@ function LabContent({ lab, accountId }: { lab: LabDefinition; accountId: string 
     // Les TP à mesures utilisent le catalogue web et se synchronisent via saveValidatedFlag.
     if (usesMeasurements) return;
     void syncLabFlag(currentLab.id, currentLab.flag);
+    if (currentLab.id !== 1) return;
     setCorrect(true);
     setMessage(`Flag validé : ${currentLab.flag} · +${currentLab.points} points`);
   }
@@ -105,19 +102,9 @@ function LabContent({ lab, accountId }: { lab: LabDefinition; accountId: string 
     markValidated();
   }
 
-  const workspace = AssessmentWorkspace
+  const companion = AssessmentWorkspace
     ? <AssessmentWorkspace key={currentLab.id} onValidated={markValidated} />
-    : currentLab.engine === "icsim"
-      ? <ICSimWorkspace lab={currentLab} onValidated={markValidated} onFlagReady={(value) => { setFlag(value); markValidated(); }} />
-      : currentLab.engine === "uds"
-        ? <UDSWorkspace lab={currentLab} onValidated={markValidated} />
-        : currentLab.engine === "tara"
-          ? <TARAWorkspace lab={currentLab} onValidated={markValidated} />
-          : currentLab.engine === "reverse"
-            ? <ReverseWorkspace lab={currentLab} onValidated={markValidated} />
-            : currentLab.engine === "sil_hil"
-              ? <SilHilWorkspace lab={currentLab} onValidated={markValidated} />
-              : <SecOcOtaWorkspace lab={currentLab} onValidated={markValidated} />;
+    : null;
 
   return (
     <main className="container labPage">
@@ -126,18 +113,29 @@ function LabContent({ lab, accountId }: { lab: LabDefinition; accountId: string 
         <p className="eyebrow">LAB {String(lab.id).padStart(2, "0")} · {lab.category.toUpperCase()} · {lab.difficulty.toUpperCase()}</p>
         <h1>{lab.title}</h1>
         <p className="heroText">{lab.description}</p>
-        {validated && <span className="validatedBadge">✓ {usesMeasurements ? "TP validé localement" : "Flag déjà validé localement"}</span>}
+        {validated && <span className="validatedBadge">✓ Lab validé localement</span>}
       </header>
       {currentLab.id === 1 ? (
         <>
           <LinuxLabWorkspace accountId={accountId} />
           <details className="labHints">
             <summary>Scénario CAN simulé du Lab 01</summary>
-            {workspace}
+            <ICSimWorkspace lab={currentLab} onValidated={markValidated} onFlagReady={(value) => { setFlag(value); markValidated(); }} />
           </details>
         </>
-      ) : workspace}
-      <details className="labHints">
+      ) : (
+        <>
+          {(currentLab.id === 2 || currentLab.id === 3) && <LinuxLabWorkspace labId={currentLab.id} accountId={accountId} />}
+          <LabInvestigationWorkspace labId={currentLab.id} accountId={accountId} onValidated={markValidated} />
+          {companion && (
+            <details className="labHints">
+              <summary>Exercice interactif complémentaire</summary>
+              {companion}
+            </details>
+          )}
+        </>
+      )}
+      {currentLab.id === 1 && <details className="labHints">
         <summary>Indices progressifs (1/3, 2/3, 3/3)</summary>
         <div className="hintList">
           {currentLab.hints.map((hint, index) => (
@@ -147,8 +145,8 @@ function LabContent({ lab, accountId }: { lab: LabDefinition; accountId: string 
             </details>
           ))}
         </div>
-      </details>
-      {!usesMeasurements && (
+      </details>}
+      {currentLab.id === 1 && (
         <section className="flagPanel labFlagPanel">
           <p className="level">VALIDATION FINALE</p>
           <h2>Soumettre le Flag</h2>
