@@ -52,9 +52,13 @@ export function middleware(request: NextRequest) {
     }
   }
   login.set("next", safeReturnPath(path + (search.size ? `?${search}` : "")));
-  return new NextResponse(null, {
-    status: 307, headers: { Location: `/auth?${login}`, "Cache-Control": privateCache },
-  });
+  const destination = new URL("/auth", request.url);
+  const host = request.headers.get("host");
+  if (host && /^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::[0-9]{1,5})?$/i.test(host)) destination.host = host;
+  destination.search = login.toString();
+  const response = NextResponse.redirect(destination);
+  response.headers.set("Cache-Control", privateCache);
+  return response;
 }
 
 export const config = { runtime: "nodejs", matcher: "/:path*" };
