@@ -57,6 +57,10 @@
 .terminalHelp { color: #b7c5d6; font-size: .85rem; margin-block: .65rem; }
 .terminalHelp summary { cursor: pointer; color: #9cd3f1; }
 .terminalHelp p { margin-block: .6rem; }
+.offlineHelp { margin: 1rem 0; padding: .8rem 1rem; border: 1px solid #2c3c4d; border-radius: 10px; background: #141f2c; color: #b7c5d6; font-size: .9rem; }
+.offlineHelp h3 { margin: 0 0 .45rem; color: #e2e8f0; }
+.offlineHelp p, .offlineHelp ol { margin-block: .45rem; }
+.offlineHelp a { color: #9cd3f1; }
 .terminalEmpty { display: grid; place-items: center; min-height: 17rem; padding: 1rem; color: #adbdcf; }
 .result { margin-top: .85rem; padding: .7rem; }
 .result pre { margin: .35rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

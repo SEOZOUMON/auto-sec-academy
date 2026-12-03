@@ -55,6 +55,10 @@ Le combiné rejoue les mesures synthétiques du dossier. Le Lab 02 compare les
 vitesses affichées et de référence. Le Lab 03 examine les retards de livraison.
 Dans Bash, `autosec-tableau` liste les positions et `autosec-tableau 2` choisit
 la mesure 2 dans le combiné web.
+Dans un premier terminal, `autosec-tableau --suivre` affiche les mesures au
+fil de la lecture. Dans un second, `autosec-tableau --lecture` rejoue le CSV
+dans le combiné web et le terminal de suivi. Les commandes sont fournies par
+la VM. `Ctrl+C` arrête la lecture ou le suivi.
 
 Le moteur local actuel utilise VirtualBox sur Windows. Depuis PowerShell, prépare
 l’image Ubuntu officielle, puis démarre le frontend et FastAPI comme d’habitude.
@@ -71,6 +75,8 @@ route vers Internet ni dossier hôte partagé. Les commandes
 `sudo apt update` et `sudo apt install autosec-lab-data` utilisent à la demande
 le dépôt local, qui fournit un paquet pédagogique de mesures synthétiques. Le
 démarrage prépare les fichiers du Lab et désactive les minuteurs APT.
+Un clonage HTTPS depuis GitHub échoue dans cette VM faute de réseau Internet.
+Le combiné web et les commandes de lecture utilisent le CSV inclus dans le Lab.
 **Mettre Ubuntu en pause** sauvegarde l’état de la VM sur disque, y compris les
 processus. **Reprendre Ubuntu** restaure la même session depuis ce navigateur,
 même après avoir fermé l’onglet ou redémarré l’API locale. Le bouton

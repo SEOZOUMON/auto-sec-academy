@@ -374,6 +374,21 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
       {available === false && <p className="feedback error" role="status">Moteur Ubuntu local indisponible. Le tableau de bord et le scénario simulé restent accessibles.</p>}
       {message && <p className={styles.status} role="status">{message}</p>}
       {error && <p className="feedback error" role="alert">{error}</p>}
+      {labId === 1 && (
+        <aside className={styles.offlineHelp} aria-labelledby="linux-offline-title">
+          <h3 id="linux-offline-title">Combiné hors ligne</h3>
+          <p>Ubuntu accède au dépôt APT du Lab via ses fichiers locaux. GitHub nécessite un accès Internet, qui est indisponible dans cette session isolée.</p>
+          <p><code>autosec-tableau 2</code> affiche une mesure synthétique dans le <a href="#linux-virtual-dashboard">combiné web</a>.</p>
+          <details className={styles.terminalHelp}>
+            <summary>Lire les mesures avec deux terminaux</summary>
+            <ol>
+              <li>Dans un terminal, tape <code>autosec-tableau --suivre</code> pour suivre les mesures.</li>
+              <li>Ouvre un nouveau terminal et tape <code>autosec-tableau --lecture</code> pour rejouer la série.</li>
+            </ol>
+            <p><code>autosec-tableau --help</code> affiche les options disponibles dans la VM.</p>
+          </details>
+        </aside>
+      )}
       <div className={styles.panels}>
         <section className={styles.panel} aria-labelledby="linux-editor-title">
           <h3 id="linux-editor-title">Éditeur Python</h3>
