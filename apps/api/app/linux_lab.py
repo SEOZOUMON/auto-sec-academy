@@ -88,6 +88,10 @@ print(f"Vitesse maximale : {vitesse_max} km/h")
 '''
 
 
+def session_mac(session_id: UUID):
+    return "02" + session_id.hex[:10]
+
+
 def create_seed(destination: Path, session_id: UUID):
     samples = json.loads(lab_data.read_text(encoding="utf-8"))
     csv_file = "temps_s,vitesse_kmh,rpm\n" + "".join(
@@ -128,10 +132,15 @@ ExecStart=-/sbin/agetty --autologin student --noclear %I 115200 xterm-256color
     }
     iso = PyCdlib()
     iso.new(interchange_level=3, vol_ident="CIDATA", rock_ridge="1.09", joliet=3)
+    mac = session_mac(session_id)
+    network = {"version": 2, "ethernets": {"lab0": {
+        "match": {"macaddress": ":".join(mac[i:i + 2] for i in range(0, len(mac), 2))},
+        "set-name": "lab0", "addresses": ["192.0.2.10/24"],
+    }}}
     seed_files = {
         "user-data": "#cloud-config\n" + json.dumps(cloud_config, ensure_ascii=False),
         "meta-data": json.dumps({"instance-id": str(session_id), "local-hostname": "autosec-lab"}),
-        "network-config": '{"version": 2, "ethernets": {}}',
+        "network-config": json.dumps(network),
     }
     for name, contents in seed_files.items():
         payload = contents.encode("utf-8")
@@ -198,7 +207,8 @@ class Session:
         self.registered = True
         await self.runner.vbox(
             "modifyvm", self.name, "--firmware", "efi", "--cpus", "1", "--memory", "1024",
-            "--nic1", "none", "--usb", "off", "--clipboard-mode", "disabled",
+            "--nic1", "intnet", "--intnet1", self.name, "--macaddress1", session_mac(self.id),
+            "--usb", "off", "--clipboard-mode", "disabled",
             "--drag-and-drop", "disabled", "--boot1", "disk", "--boot2", "none",
             "--uart1", "0x3f8", "4", "--uart-mode1", "server", self.serial_path(1),
             "--uart2", "0x2f8", "3", "--uart-mode2", "server", self.serial_path(2),
@@ -254,7 +264,7 @@ class Session:
                 try:
                     while line := await asyncio.wait_for(reader.readline(), min(12, max(0.1, deadline - time.monotonic()))):
                         result = json.loads(line)
-                        if isinstance(result, dict) and result.get("id") == request_id:
+                        if isinstance(result, dict) and result.get("id") == request_id and "action" not in result:
                             return result
                     break
                 except (UnicodeError, json.JSONDecodeError):
