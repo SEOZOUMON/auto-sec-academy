@@ -148,7 +148,7 @@ function newTab(number: number): TerminalTab {
 
 function savedTabs(key: string, limit: number): TerminalTab[] {
   try {
-    const data: unknown = JSON.parse(window.sessionStorage.getItem(key) ?? "null");
+    const data: unknown = JSON.parse(window.sessionStorage.getItem(key) ?? window.localStorage.getItem(key) ?? "null");
     const tabs = Array.isArray(data) ? data.filter((tab): tab is TerminalTab => (
       typeof tab?.id === "string" && /^[0-9a-f-]{36}$/.test(tab.id) && Number.isSafeInteger(tab.number) && tab.number > 0
     )).slice(0, limit) : [];
@@ -166,7 +166,9 @@ export default function LinuxTerminals({ endpoint, token, limit, onDashboard }: 
 }) {
   const key = `autosec-terminals:${endpoint}`;
   const [tabs, setTabs] = useState(() => savedTabs(key, limit));
-  const [selected, setSelected] = useState(() => window.sessionStorage.getItem(`${key}:active`) ?? tabs[0].id);
+  const [selected, setSelected] = useState(() => (
+    window.sessionStorage.getItem(`${key}:active`) ?? window.localStorage.getItem(`${key}:active`) ?? tabs[0].id
+  ));
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState("");
   const active = tabs.find((tab) => tab.id === selected) ?? tabs[0];
