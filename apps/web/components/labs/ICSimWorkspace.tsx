@@ -227,6 +227,8 @@ function dbcText(signals: DbcSignal[]) {
   return `${lines.join("\n")}\n`;
 }
 
+const IDLE_RPM = 850;
+
 export default function ICSimWorkspace({
   lab,
   onValidated,
@@ -236,13 +238,14 @@ export default function ICSimWorkspace({
   onValidated: () => void;
   onFlagReady?: (flag: string) => void;
 }) {
+  const initialRpm = lab.id === 1 ? 0 : IDLE_RPM;
   const [speed, setSpeed] = useState(0);
-  const [rpm, setRpm] = useState(850);
+  const [rpm, setRpm] = useState(initialRpm);
   const [blink, setBlink] = useState<BlinkState>(null);
   const [doors, setDoors] = useState<DoorState>([false, false, false, false]);
   const [dos, setDos] = useState(false);
   const [terminalLines, setTerminalLines] = useState<string[]>([
-    "AutoSec Linux embarqué · environnement vcan0 prêt.",
+    "Console CAN simulée · bus virtuel prêt.",
     "Tapez « help » pour afficher les commandes disponibles.",
   ]);
   const [command, setCommand] = useState("");
@@ -367,7 +370,7 @@ export default function ICSimWorkspace({
       if (Number.isFinite(value)) {
         const nextSpeed = Math.min(240, Math.round(value / 100));
         setSpeed(nextSpeed);
-        setRpm(850 + nextSpeed * 28);
+        setRpm((current) => current === 0 && nextSpeed === 0 ? 0 : IDLE_RPM + nextSpeed * 28);
       }
     }
     if (normalized === "000") setDos(true);
@@ -702,7 +705,7 @@ export default function ICSimWorkspace({
       emit(match[2], match[3], "student", true);
       return;
     }
-    append(`bash: ${verb}: command not found. Tape 'help' pour voir les commandes can-utils disponibles.`);
+    append(`${verb} · commande indisponible dans la console simulée. Tape « help » pour le Lab ou utilise ton terminal Linux local.`);
   }, [append, captureLog, emit, files, openEditor, runBashLoop, runPython, stopProcess]);
 
   const runDriver = (action: string) => {
@@ -733,7 +736,7 @@ export default function ICSimWorkspace({
 
   const resetVehicle = () => {
     setSpeed(0);
-    setRpm(850);
+    setRpm(initialRpm);
     setBlink(null);
     setDoors([false, false, false, false]);
     setDos(false);
@@ -867,7 +870,7 @@ export default function ICSimWorkspace({
         </div>
         <div className="instrumentCluster">
           <div className="gauge"><span className="gaugeLabel">VITESSE</span><strong>{speed}</strong><small>km/h</small><div className="gaugeArc" /></div>
-          <div className="gauge"><span className="gaugeLabel">RPM</span><strong>{Math.round(rpm / 100) / 10}k</strong><small>tr/min</small><div className="gaugeArc" /></div>
+          <div className="gauge"><span className="gaugeLabel">RPM</span><strong>{rpm === 0 ? "0" : `${Math.round(rpm / 100) / 10}k`}</strong><small>tr/min</small><div className="gaugeArc" /></div>
         </div>
         <div className="indicators">
           <span className={blink === "left" || blink === "hazard" ? "indicator activeBlink" : "indicator"}>◀ CLIGNOTANT</span>
@@ -926,7 +929,7 @@ export default function ICSimWorkspace({
       </div>
       <div className="icsimPanel terminalPanel" onMouseDown={handleTerminalMouseDown}>
         <div className="icsimPanelHeader terminalHeader">
-          <span>TERMINAL LINUX EMBARQUÉ</span>
+          <span>CONSOLE CAN SIMULÉE</span>
           <div className="terminalHeaderActions">
             <button className="terminalCopy" onClick={toggleBridge} type="button">{bridgeState === "connected" ? "Déconnecter" : "Pont Kali vcan0 (WS)"}</button>
             <span className={bridgeState === "connected" ? "bridgeStatus connected" : "bridgeStatus"}>{bridgeState === "connected" ? "Connecté à vcan0 local" : "Déconnecté"}</span>
@@ -940,9 +943,9 @@ export default function ICSimWorkspace({
           {terminalLines.map((line, index) => <div className={line.startsWith("vcan0") ? "terminalFrame terminalLine" : "terminalLine"} key={`${index}-${line}`}>{line}</div>)}
         </div>
         <form className="terminalForm" onSubmit={(event) => { event.preventDefault(); processCommand(command); setCommand(""); }}>
-          <span>root@icsim:~#</span><input ref={inputRef} aria-label="Commande Linux vcan0" autoComplete="off" onChange={(event) => setCommand(event.target.value)} onKeyDown={handleTerminalKeyDown} placeholder="candump vcan0" value={command} />
+          <span>root@icsim:~#</span><input ref={inputRef} aria-label="Commande de la console CAN simulée" autoComplete="off" onChange={(event) => setCommand(event.target.value)} onKeyDown={handleTerminalKeyDown} placeholder="help" value={command} />
         </form>
-        <p className="terminalHelp">Tapez les commandes vous-même : <code>candump vcan0</code> · <code>nano attack_loop.py</code> · <code>python3 attack_loop.py</code></p>
+        <p className="terminalHelp">Tapez <code>help</code> pour les commandes du Lab. Pour les commandes système comme <code>sudo apt update</code>, ouvrez le terminal de votre machine Linux, par exemple Kali dans VirtualBox.</p>
         {editorFile && <div className="terminalEditorBackdrop"><div className="terminalEditor"><div className="terminalEditorHeader"><strong>GNU nano · {editorFile}</strong><button className="terminalStop" onClick={() => setEditorFile(null)} type="button">Fermer</button></div><textarea aria-label={`Éditeur ${editorFile}`} className="terminalEditorTextarea" onChange={(event) => setEditorValue(event.target.value)} value={editorValue} /><div className="terminalEditorActions"><button className="primaryButton" onClick={saveEditor} type="button">Enregistrer</button><span>Ctrl+O simulé · modifications conservées en mémoire</span></div></div></div>}
       </div>
       <div className="icsimSteps"><strong>Étapes de validation · {lab.title}</strong>{steps.map((step, index) => <span className={`icsimStep ${step.done ? "completed" : index === steps.findIndex((item) => !item.done) ? "current" : ""}`} key={step.label}><b>{step.done ? "✓ Terminée" : index === steps.findIndex((item) => !item.done) ? "● En cours" : "○ À faire"}</b> Étape {index + 1} · {step.label}<small>{step.detail}</small></span>)}</div>
