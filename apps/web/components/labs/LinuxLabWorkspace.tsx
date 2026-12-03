@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import profiles from "../../data/linuxLabProfiles.json";
 import defaultSamples from "../../data/linuxLabTelemetry.json";
+import LinuxTerminals, { downloadText, type DashboardPosition } from "./LinuxTerminals";
 import styles from "./LinuxLabWorkspace.module.css";
 
 type LinuxLabId = 1 | 2 | 3;
@@ -13,7 +14,7 @@ type SourceReply = { source: string; labId: LinuxLabId };
 type Sample = { time: number; speed: number; rpm: number; row?: string; referenceSpeed?: number; delay?: number };
 type PythonResult = { output: string; exitCode: number; timedOut: boolean; truncated: boolean };
 
-const api = "http://127.0.0.1:8000/api/v1/linux-lab";
+const api = `${process.env.NEXT_PUBLIC_LINUX_LAB_API_URL ?? "http://127.0.0.1:8000"}/api/v1/linux-lab`;
 
 class LabRequestError extends Error {
   constructor(message: string, readonly status: number) {
@@ -87,14 +88,19 @@ function LinuxTerminal({ lease }: { lease: Lease }) {
   );
 }
 
-function SyntheticDashboard({ labId }: { labId: LinuxLabId }) {
+function SyntheticDashboard({ labId, position }: { labId: LinuxLabId; position: DashboardPosition | null }) {
   const profile = labId === 1 ? undefined : profiles[labId];
   const samples: Sample[] = profile?.samples ?? defaultSamples;
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const sample = samples[index];
   const last = samples.length - 1;
-
+  useEffect(() => {
+    if (position && Number.isInteger(position.position) && position.position >= 0 && position.position <= last) {
+      setPlaying(false);
+      setIndex(position.position);
+    }
+  }, [position, last]);
   useEffect(() => {
     if (!playing) return;
     if (index >= last) {
@@ -133,6 +139,8 @@ function SyntheticDashboard({ labId }: { labId: LinuxLabId }) {
 
 export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId: string | null; labId?: LinuxLabId }) {
   const [available, setAvailable] = useState<boolean | null>(null);
+  const [terminalLimit, setTerminalLimit] = useState(0);
+  const [dashboard, setDashboard] = useState<DashboardPosition | null>(null);
   const [lease, setLease] = useState<Lease | null>(null);
   const [source, setSource] = useState("");
   const [editorReady, setEditorReady] = useState(false);
@@ -142,13 +150,19 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
   const [result, setResult] = useState<PythonResult | null>(null);
   const key = `autosec-linux-lab-${String(labId).padStart(2, "0")}:${accountId ?? "guest"}`;
   const current = useRef<Lease | null>(null);
+  const updateDashboard = useCallback((next: DashboardPosition) => {
+    setDashboard((previous) => !previous || next.revision > previous.revision ? next : previous);
+  }, []);
 
   useEffect(() => {
     let active = true;
     async function restore() {
-      const { available: ready } = await request<{ available: boolean }>(`/status?labId=${labId}`);
+      const { available: ready, terminalVersion, terminalLimit: limit } = await request<{
+        available: boolean; terminalVersion?: number; terminalLimit?: number;
+      }>(`/status?labId=${labId}`);
       if (!active) return;
       setAvailable(ready);
+      setTerminalLimit(terminalVersion === 2 ? limit ?? 0 : 0);
       if (!ready) return;
       const stored = window.sessionStorage.getItem(key);
       if (!stored) return;
@@ -204,16 +218,19 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
           if (!(cause instanceof LabRequestError) || cause.status !== 404) throw cause;
         }
         window.sessionStorage.removeItem(key);
+        window.sessionStorage.removeItem(`autosec-terminals:${api}/sessions/${previous.id}/terminals`);
+        window.sessionStorage.removeItem(`autosec-terminals:${api}/sessions/${previous.id}/terminals:active`);
         setLease(null);
         current.current = null;
       }
       setEditorReady(false);
       setSource("");
+      setDashboard(null);
       if (action === "end") {
         setMessage("Session Ubuntu fermée.");
         return;
       }
-      setMessage("Préparation d’Ubuntu…");
+      setMessage("Préparation d’Ubuntu et des fichiers du Lab…");
       const next = await request<Lease>("/sessions", { method: "POST", body: JSON.stringify({ labId }) });
       if (next.labId !== labId) throw new Error("Ubuntu a répondu pour un autre Lab.");
       window.sessionStorage.setItem(key, JSON.stringify(next));
@@ -286,6 +303,8 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
             <button className="primaryButton" disabled={!editorReady || working} onClick={() => void useEditor("run")} type="button">Exécuter</button>
             <button className="secondaryButton" disabled={!editorReady || working} onClick={() => void useEditor("save")} type="button">Enregistrer</button>
             <button className="secondaryButton" disabled={!editorReady || working} onClick={() => void useEditor("read")} type="button">Relire le fichier</button>
+            <button className="secondaryButton" disabled={!editorReady}
+              onClick={() => downloadText("atelier.py", source)} type="button">Télécharger atelier.py</button>
           </div>
           {result && <div role="status" className={styles.result}>
             <strong>{result.timedOut ? "Durée maximale de 8 s atteinte" : `Code de sortie ${result.exitCode}`}</strong>
@@ -294,10 +313,20 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
         </section>
         <section className={styles.panel} aria-labelledby="linux-terminal-title">
           <h3 id="linux-terminal-title">Terminal Linux</h3>
-          <p className={styles.hint}><code>sudo apt update</code> actualise l’index APT local du Lab.</p>
-          {lease ? <LinuxTerminal key={lease.id} lease={lease} /> : <div className={styles.terminalEmpty}>Démarre Ubuntu pour ouvrir le terminal.</div>}
+          <p className={styles.hint}><code>sudo apt update</code> actualise à la demande le dépôt local du Lab.</p>
+          {terminalLimit > 0 && <details className={styles.terminalHelp}>
+            <summary>Aide du terminal</summary>
+            <p>Les terminaux partagent le dossier et les processus de la même VM. Télécharge l’historique avant de fermer la session si tu souhaites le conserver.</p>
+            <p>Utilise <code>command -v</code> suivi du nom d’une commande pour vérifier que le programme est installé. Le réseau de la VM est isolé et APT utilise les paquets du Lab.</p>
+            <p><code>autosec-tableau</code> liste les mesures. <code>autosec-tableau 2</code> affiche la mesure 2 dans le combiné web.</p>
+          </details>}
+          {lease && terminalLimit > 0 && editorReady ? <LinuxTerminals key={lease.id}
+            endpoint={`${api}/sessions/${lease.id}/terminals`} token={lease.token}
+            limit={terminalLimit} onDashboard={updateDashboard}
+          /> : lease && terminalLimit === 0 ? <LinuxTerminal key={lease.id} lease={lease} />
+            : <div className={styles.terminalEmpty}>{lease && working ? "Le terminal sera prêt après l’initialisation de la session." : "Démarre Ubuntu pour ouvrir le terminal."}</div>}
         </section>
-        <SyntheticDashboard labId={labId} />
+        <SyntheticDashboard labId={labId} position={dashboard} />
       </div>
     </section>
   );

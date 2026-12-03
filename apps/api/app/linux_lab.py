@@ -19,6 +19,8 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, WebSocket,
 from pydantic import BaseModel, Field
 from pycdlib import PyCdlib
 
+from app.linux_terminal import MAX_TERMINALS, TerminalChannels, TerminalHistory
+
 
 router = APIRouter(prefix="/api/v1/linux-lab", tags=["linux-lab"])
 log = logging.getLogger(__name__)
@@ -46,12 +48,10 @@ class Runner:
 
     @classmethod
     def configured(cls, lab_id: int = 1):
-        cache = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "AutoSecAcademy" / "linux"
+        local_data = os.environ.get("LOCALAPPDATA")
+        cache = (Path(local_data) if local_data else Path.home() / ".local" / "share") / "AutoSecAcademy" / "linux"
         base = cache / "autosec-ubuntu-base.vdi"
-        prepared = cache / "autosec-ubuntu-ready.vdi"
-        # The warmed Lab 01 image can already contain that lab's seeded files.
-        default_image = prepared if lab_id == 1 and prepared.is_file() else base
-        image = Path(os.environ.get("AUTOSEC_LINUX_LAB_IMAGE", default_image))
+        image = Path(os.environ.get("AUTOSEC_LINUX_LAB_IMAGE", base))
         windows_vbox = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Oracle" / "VirtualBox" / "VBoxManage.exe"
         path = os.environ.get("AUTOSEC_LINUX_LAB_VBOX") or shutil.which("VBoxManage")
         if not path and os.name == "nt":
@@ -127,15 +127,29 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 """
-    serial = """[Service]
-ExecStart=
-ExecStart=-/sbin/agetty --autologin student --noclear %I 115200 xterm-256color
+    terminals = """[Unit]
+Description=AutoSec Academy Bash terminals
+Conflicts=serial-getty@ttyS0.service
+Before=autosec-python.service
+[Service]
+User=student
+Group=student
+SupplementaryGroups=dialout
+WorkingDirectory=/home/student
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/autosec/terminal.py
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
 """
     files = [
         {"path": "/usr/local/lib/autosec/editor.py", "content": (module_dir / "linux_guest.py").read_text(encoding="utf-8")},
+        {"path": "/usr/local/lib/autosec/terminal.py", "content": (module_dir / "linux_guest_terminal.py").read_text(encoding="utf-8")},
+        {"path": "/usr/local/bin/autosec-tableau", "permissions": "0755",
+         "content": (module_dir / "linux_guest_dashboard.py").read_text(encoding="utf-8")},
         {"path": "/usr/local/lib/autosec/setup.sh", "content": (module_dir / "linux_guest_setup.sh").read_text(encoding="utf-8")},
         {"path": "/etc/systemd/system/autosec-python.service", "content": service},
-        {"path": "/etc/systemd/system/serial-getty@ttyS0.service.d/autosec.conf", "content": serial},
+        {"path": "/etc/systemd/system/autosec-terminal.service", "content": terminals},
+        {"path": "/etc/apt/apt.conf.d/99autosec-manual", "content": 'APT::Periodic::Enable "0";\n'},
         {"path": "/home/student/mesures.csv", "content": csv_file, "owner": "student:student", "defer": True},
         {"path": "/home/student/atelier.py", "content": python_file, "owner": "student:student", "defer": True},
     ]
@@ -145,6 +159,8 @@ ExecStart=-/sbin/agetty --autologin student --noclear %I 115200 xterm-256color
         "disable_root": True,
         "ssh_pwauth": False,
         "package_update": False,
+        "package_upgrade": False,
+        "bootcmd": [["systemctl", "mask", "--now", "apt-daily.timer", "apt-daily-upgrade.timer"]],
         "write_files": files,
         "runcmd": [["/bin/bash", "/usr/local/lib/autosec/setup.sh"]],
     }
@@ -153,7 +169,7 @@ ExecStart=-/sbin/agetty --autologin student --noclear %I 115200 xterm-256color
     mac = session_mac(session_id)
     network = {"version": 2, "ethernets": {"lab0": {
         "match": {"macaddress": ":".join(mac[i:i + 2] for i in range(0, len(mac), 2))},
-        "set-name": "lab0", "addresses": ["192.0.2.10/24"],
+        "set-name": "lab0", "addresses": ["192.0.2.10/24"], "optional": True,
     }}}
     seed_files = {
         "user-data": "#cloud-config\n" + json.dumps(cloud_config, ensure_ascii=False),
@@ -198,7 +214,7 @@ class Session:
     registered: bool = False
     owns_folder: bool = False
     closing: bool = False
-    terminal_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    terminals: TerminalChannels = field(default_factory=TerminalChannels)
     editor_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     editor: tuple | None = None
 
@@ -248,6 +264,7 @@ class Session:
         if self.boot:
             with suppress(Exception, asyncio.CancelledError):
                 await asyncio.shield(self.boot)
+        self.terminals.close()
         if self.editor:
             self.editor[1].close()
             self.editor = None
@@ -365,7 +382,7 @@ class SessionRequest(BaseModel):
 @router.get("/status")
 async def status(request: Request, labId: int = Query(default=1, ge=1, le=3)):
     require_local(request)
-    return {"available": Runner.configured(labId) is not None}
+    return {"available": Runner.configured(labId) is not None, "terminalVersion": 2, "terminalLimit": MAX_TERMINALS}
 
 
 @router.post("/sessions", status_code=201)
@@ -428,49 +445,106 @@ async def python_run(request: Request, session_id: UUID, body: PythonSource, aut
     return await editor_operation(require_session(request, session_id, authorization), "run", body.source)
 
 
-@router.websocket("/sessions/{session_id}/terminal")
-async def terminal(websocket: WebSocket, session_id: UUID):
+@router.delete("/sessions/{session_id}/terminals/{channel}")
+async def close_terminal(request: Request, session_id: UUID, channel: UUID, authorization: str = Header(default="")):
+    session = require_session(request, session_id, authorization)
+    channels = session.terminals
+    async with channels.lock:
+        history = channels.histories.get(channel)
+        if history and not history.exited:
+            try:
+                await channels.send(channel, "close")
+            except OSError as error:
+                raise HTTPException(503, "La fermeture du terminal a échoué. Réessaie.") from error
+        if history:
+            history.exited = True
+            history.changed.set()
+            channels.histories.pop(channel)
+    return {"closed": True}
+
+
+@router.websocket("/sessions/{session_id}/terminals/{channel}")
+async def terminal(websocket: WebSocket, session_id: UUID, channel: UUID):
     if not local_request(websocket):
         await websocket.close(1008)
         return
     await websocket.accept()
-    writer = None
     tasks = []
     try:
         token = await asyncio.wait_for(websocket.receive_text(), timeout=4)
         session = authorized_session(session_id, token)
-        if not session or session.terminal_lock.locked():
+        if not session:
             await websocket.close(1008)
             return
-        async with session.terminal_lock:
-            await session.wait()
-            reader, writer = await open_serial(session.serial_path(1))
-
-            async def input_from_browser():
-                while True:
-                    command = await websocket.receive_text()
-                    if len(command.encode("utf-8")) > console_limit:
+        channels = session.terminals
+        async with channels.lock:
+            history = channels.histories.get(channel)
+            if history is None:
+                if len(channels.histories) >= MAX_TERMINALS:
+                    await websocket.close(1008)
+                    return
+                if channels.writer is None:
+                    await session.exchange("ping")
+                    if session.closing:
+                        await websocket.close(1008)
                         return
+                    channels.attach(*await open_serial(session.serial_path(1)))
+                history = TerminalHistory()
+                channels.histories[channel] = history
+                try:
+                    await channels.send(channel, "open")
+                except OSError:
+                    channels.histories.pop(channel, None)
+                    raise
+
+        async def input_from_browser():
+            while True:
+                raw = await websocket.receive_text()
+                if len(raw.encode("utf-8")) > console_limit:
+                    continue
+                message = json.loads(raw)
+                if not isinstance(message, dict) or history.exited:
+                    return
+                if (
+                    message.get("type") == "input" and isinstance(message.get("data"), str)
+                    and len(message["data"].encode("utf-8")) <= 4_096
+                ):
                     session.touched = time.monotonic()
-                    writer.write(command.encode("utf-8"))
-                    await writer.drain()
+                    await channels.send(channel, "input", data=message["data"])
+                elif message.get("type") == "resize":
+                    cols, rows = message.get("cols"), message.get("rows")
+                    if type(cols) is int and type(rows) is int and 20 <= cols <= 240 and 8 <= rows <= 80:
+                        await channels.send(channel, "resize", cols=cols, rows=rows)
 
-            async def output_to_browser():
-                while data := await reader.read(4096):
-                    await websocket.send_bytes(data)
+        async def output_to_browser():
+            cursor = history.offset
+            revision = -1
+            await websocket.send_json({"type": "connected"})
+            while True:
+                history.changed.clear()
+                if revision != channels.position_revision:
+                    revision = channels.position_revision
+                    if channels.position is not None:
+                        await websocket.send_json({"type": "dashboard", "position": channels.position, "revision": revision})
+                start = max(0, cursor - history.offset)
+                output = bytes(history.output[start:])
+                cursor = history.offset + len(history.output)
+                if output:
+                    await websocket.send_bytes(output)
+                if history.exited:
+                    await websocket.send_json({"type": "exit"})
+                    return
+                await history.changed.wait()
 
-            tasks = [asyncio.create_task(input_from_browser()), asyncio.create_task(output_to_browser())]
-            _, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for task in pending:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+        tasks = [asyncio.create_task(input_from_browser()), asyncio.create_task(output_to_browser())]
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     except (TimeoutError, OSError, RunnerUnavailable, WebSocketDisconnect, ValueError) as error:
         if not isinstance(error, WebSocketDisconnect):
             log.warning("Terminal Ubuntu : %s", error)
-            with suppress(RuntimeError):
-                await websocket.close(1011)
     finally:
         for task in tasks:
             task.cancel()
-        if writer:
-            writer.close()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        with suppress(RuntimeError, WebSocketDisconnect):
+            await websocket.close()
