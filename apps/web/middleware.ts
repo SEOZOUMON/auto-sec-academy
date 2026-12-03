@@ -8,6 +8,7 @@ const privateCache = "private, no-store";
 
 function publicAsset(path: string) {
   const asset = path.slice("/_next/".length);
+  if (process.env.NODE_ENV === "development" && asset === "static/chunks/app-pages-internals.js") return true;
   try {
     const dist = join(process.cwd(), ".next");
     const app = JSON.parse(readFileSync(join(dist, "app-build-manifest.json"), "utf8"));
