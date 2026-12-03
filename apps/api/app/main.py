@@ -11,6 +11,7 @@ from app.database import (
     apply_local_compatibility_migrations,
     engine,
 )
+from app.linux_lab import router as linux_lab_router, workspace_runtime
 from app.routes import router
 from app.seed import (
     seed_badges,
@@ -33,7 +34,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         seed_level_content(db)
         seed_labs(db)
         seed_badges(db)
-    yield
+    async with workspace_runtime():
+        yield
 
 app = FastAPI(
     title="AutoSec Academy API",
@@ -51,6 +53,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(linux_lab_router)
 
 
 @app.get("/health", tags=["system"])

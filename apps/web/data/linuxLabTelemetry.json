@@ -1,0 +1,11 @@
+[
+  { "time": 0, "speed": 0, "rpm": 0 },
+  { "time": 1, "speed": 0, "rpm": 850 },
+  { "time": 2, "speed": 18, "rpm": 1350 },
+  { "time": 3, "speed": 34, "rpm": 1800 },
+  { "time": 4, "speed": 49, "rpm": 2250 },
+  { "time": 5, "speed": 49, "rpm": 2200 },
+  { "time": 6, "speed": 26, "rpm": 1600 },
+  { "time": 7, "speed": 0, "rpm": 850 },
+  { "time": 8, "speed": 0, "rpm": 0 }
+]

@@ -1,0 +1,440 @@
+"""Local Linux workspaces. The API connects to private VM serial devices only."""
+
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass, field
+from io import BytesIO
+import json
+import logging
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import time
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
+from pycdlib import PyCdlib
+
+
+router = APIRouter(prefix="/api/v1/linux-lab", tags=["linux-lab"])
+log = logging.getLogger(__name__)
+origin = "http://localhost:3000"
+loopback = {"127.0.0.1", "::1"}
+max_sessions = 2
+idle_seconds = 900
+max_age_seconds = 5400
+console_limit = 32768
+rpc_limit = 262144
+module_dir = Path(__file__).resolve().parent
+lab_data = module_dir.parents[1] / "web" / "data" / "linuxLabTelemetry.json"
+
+
+class RunnerUnavailable(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Runner:
+    executable: str
+    image: Path
+    work_root: Path
+
+    @classmethod
+    def configured(cls):
+        cache = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "AutoSecAcademy" / "linux"
+        prepared = cache / "autosec-ubuntu-ready.vdi"
+        image = os.environ.get("AUTOSEC_LINUX_LAB_IMAGE", prepared if prepared.is_file() else cache / "ubuntu-24.04-server-cloudimg-amd64.vmdk")
+        windows_vbox = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Oracle" / "VirtualBox" / "VBoxManage.exe"
+        path = os.environ.get("AUTOSEC_LINUX_LAB_VBOX") or shutil.which("VBoxManage")
+        if not path and os.name == "nt":
+            path = windows_vbox
+        if not image or not path or not Path(image).is_file() or not Path(path).is_file() or not lab_data.is_file():
+            return None
+        root = Path(os.environ.get("AUTOSEC_LINUX_LAB_WORKDIR", Path(image).parent / "sessions")).resolve()
+        return cls(str(Path(path).resolve()), Path(image).resolve(), root)
+
+    async def vbox(self, *args: str, timeout: int = 75):
+        options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        process = await asyncio.create_subprocess_exec(
+            self.executable, *args,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            **options,
+        )
+        try:
+            out, error = await asyncio.wait_for(process.communicate(), timeout)
+        except (TimeoutError, asyncio.CancelledError):
+            process.kill()
+            await process.wait()
+            raise
+        if process.returncode:
+            log.warning("VBoxManage %s: %s", args[0], error.decode(errors="replace").strip()[:750])
+            raise RunnerUnavailable(args[0])
+        return out.decode(errors="replace")
+
+
+starter = '''import csv
+
+with open("mesures.csv", newline="", encoding="utf-8") as fichier:
+    mesures = list(csv.DictReader(fichier))
+
+vitesse_max = max(int(mesure["vitesse_kmh"]) for mesure in mesures)
+print(f"{len(mesures)} mesures analysées")
+print(f"Vitesse maximale : {vitesse_max} km/h")
+'''
+
+
+def create_seed(destination: Path, session_id: UUID):
+    samples = json.loads(lab_data.read_text(encoding="utf-8"))
+    csv_file = "temps_s,vitesse_kmh,rpm\n" + "".join(
+        f"{sample['time']},{sample['speed']},{sample['rpm']}\n" for sample in samples
+    )
+    service = """[Unit]
+Description=AutoSec Academy Python editor
+[Service]
+User=student
+Group=student
+SupplementaryGroups=dialout
+WorkingDirectory=/home/student
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/autosec/editor.py
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+"""
+    serial = """[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin student --noclear %I 115200 xterm-256color
+"""
+    files = [
+        {"path": "/usr/local/lib/autosec/editor.py", "content": (module_dir / "linux_guest.py").read_text(encoding="utf-8")},
+        {"path": "/usr/local/lib/autosec/setup.sh", "content": (module_dir / "linux_guest_setup.sh").read_text(encoding="utf-8")},
+        {"path": "/etc/systemd/system/autosec-python.service", "content": service},
+        {"path": "/etc/systemd/system/serial-getty@ttyS0.service.d/autosec.conf", "content": serial},
+        {"path": "/home/student/mesures.csv", "content": csv_file, "owner": "student:student", "defer": True},
+        {"path": "/home/student/atelier.py", "content": starter, "owner": "student:student", "defer": True},
+    ]
+    cloud_config = {
+        "users": [{"name": "student", "shell": "/bin/bash", "groups": "dialout", "lock_passwd": True,
+                   "sudo": "ALL=(ALL) NOPASSWD:ALL"}],
+        "disable_root": True,
+        "ssh_pwauth": False,
+        "package_update": False,
+        "write_files": files,
+        "runcmd": [["/bin/bash", "/usr/local/lib/autosec/setup.sh"]],
+    }
+    iso = PyCdlib()
+    iso.new(interchange_level=3, vol_ident="CIDATA", rock_ridge="1.09", joliet=3)
+    seed_files = {
+        "user-data": "#cloud-config\n" + json.dumps(cloud_config, ensure_ascii=False),
+        "meta-data": json.dumps({"instance-id": str(session_id), "local-hostname": "autosec-lab"}),
+        "network-config": '{"version": 2, "ethernets": {}}',
+    }
+    for name, contents in seed_files.items():
+        payload = contents.encode("utf-8")
+        iso.add_fp(BytesIO(payload), len(payload), f"/{name.replace('-', '').upper()};1",
+                   rr_name=name, joliet_path=f"/{name}")
+    try:
+        iso.write(str(destination))
+    finally:
+        iso.close()
+
+
+async def open_serial(path: str):
+    deadline = time.monotonic() + 105
+    while time.monotonic() < deadline:
+        try:
+            if os.name != "nt":
+                return await asyncio.open_unix_connection(path, limit=rpc_limit)
+            loop = asyncio.get_running_loop()
+            reader = asyncio.StreamReader(limit=rpc_limit)
+            protocol = asyncio.StreamReaderProtocol(reader)
+            transport, _ = await loop.create_pipe_connection(lambda: protocol, path)
+            return reader, asyncio.StreamWriter(transport, protocol, reader, loop)
+        except OSError:
+            await asyncio.sleep(0.3)
+    raise RunnerUnavailable("serial")
+
+
+@dataclass
+class Session:
+    id: UUID
+    token: str
+    runner: Runner
+    created: float = field(default_factory=time.monotonic)
+    touched: float = field(default_factory=time.monotonic)
+    boot: asyncio.Task | None = None
+    registered: bool = False
+    owns_folder: bool = False
+    closing: bool = False
+    terminal_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    editor_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    editor: tuple | None = None
+
+    @property
+    def name(self):
+        return f"AutoSec-Lab-{self.id.hex}"
+
+    @property
+    def folder(self):
+        return self.runner.work_root / self.name
+
+    def serial_path(self, channel: int):
+        if os.name == "nt":
+            return f"\\\\.\\pipe\\{self.name}-{channel}"
+        return str(self.folder / f"serial{channel}")
+
+    async def start(self):
+        self.folder.mkdir(parents=True, exist_ok=False)
+        self.owns_folder = True
+        seed = self.folder / "seed.iso"
+        disk = self.folder / "ubuntu.vdi"
+        await asyncio.to_thread(create_seed, seed, self.id)
+        await self.runner.vbox("createvm", "--name", self.name, "--ostype", "Ubuntu_64",
+                               "--basefolder", str(self.folder), "--register")
+        self.registered = True
+        await self.runner.vbox(
+            "modifyvm", self.name, "--firmware", "efi", "--cpus", "1", "--memory", "1024",
+            "--nic1", "none", "--usb", "off", "--clipboard-mode", "disabled",
+            "--drag-and-drop", "disabled", "--boot1", "disk", "--boot2", "none",
+            "--uart1", "0x3f8", "4", "--uart-mode1", "server", self.serial_path(1),
+            "--uart2", "0x2f8", "3", "--uart-mode2", "server", self.serial_path(2),
+        )
+        await self.runner.vbox("clonemedium", "disk", str(self.runner.image), str(disk), "--format", "VDI", timeout=110)
+        await self.runner.vbox("storagectl", self.name, "--name", "SATA", "--add", "sata", "--controller", "IntelAhci")
+        await self.runner.vbox("storageattach", self.name, "--storagectl", "SATA", "--port", "0",
+                               "--device", "0", "--type", "hdd", "--medium", str(disk))
+        await self.runner.vbox("storageattach", self.name, "--storagectl", "SATA", "--port", "1",
+                               "--device", "0", "--type", "dvddrive", "--medium", str(seed))
+        await self.runner.vbox("startvm", self.name, "--type", "headless")
+
+    async def wait(self):
+        if self.boot:
+            await asyncio.shield(self.boot)
+
+    async def destroy(self):
+        if self.boot:
+            with suppress(Exception, asyncio.CancelledError):
+                await asyncio.shield(self.boot)
+        if self.editor:
+            self.editor[1].close()
+            self.editor = None
+        if self.registered:
+            with suppress(RunnerUnavailable, TimeoutError):
+                await self.runner.vbox("controlvm", self.name, "poweroff", timeout=20)
+            await self.runner.vbox("unregistervm", self.name, "--delete", timeout=35)
+            self.registered = False
+        if self.owns_folder and self.folder.exists() and self.folder.resolve().parent == self.runner.work_root:
+            for attempt in range(10):
+                try:
+                    await asyncio.to_thread(shutil.rmtree, self.folder)
+                    break
+                except PermissionError:
+                    if attempt == 9:
+                        raise
+                    await asyncio.sleep(0.5)
+            self.owns_folder = False
+
+    async def exchange(self, action: str, source=None):
+        await self.wait()
+        async with self.editor_lock:
+            if self.editor is None:
+                self.editor = await open_serial(self.serial_path(2))
+            reader, writer = self.editor
+            request_id = uuid4().hex
+            payload = {"id": request_id, "action": action, "source": source}
+            deadline = time.monotonic() + (330 if action == "ping" else 18)
+            while time.monotonic() < deadline:
+                writer.write((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
+                await writer.drain()
+                try:
+                    while line := await asyncio.wait_for(reader.readline(), min(12, max(0.1, deadline - time.monotonic()))):
+                        result = json.loads(line)
+                        if isinstance(result, dict) and result.get("id") == request_id:
+                            return result
+                    break
+                except (UnicodeError, json.JSONDecodeError):
+                    continue
+                except TimeoutError:
+                    if action != "ping":
+                        break
+            raise RunnerUnavailable("editor")
+
+
+sessions: dict[UUID, Session] = {}
+manager_lock = asyncio.Lock()
+
+
+async def remove(session: Session):
+    session.closing = True
+    try:
+        await session.destroy()
+    except BaseException:
+        session.closing = False
+        raise
+    sessions.pop(session.id, None)
+
+
+async def reap():
+    while True:
+        await asyncio.sleep(20)
+        now = time.monotonic()
+        async with manager_lock:
+            expired = [s for s in sessions.values() if now - s.touched > idle_seconds or now - s.created > max_age_seconds]
+            await asyncio.gather(*(remove(s) for s in expired), return_exceptions=True)
+
+
+@asynccontextmanager
+async def workspace_runtime():
+    task = asyncio.create_task(reap())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        await asyncio.gather(*(remove(s) for s in list(sessions.values())), return_exceptions=True)
+
+
+def local_request(request):
+    return request.client and request.client.host in loopback and request.headers.get("origin") == origin
+
+
+def require_local(request: Request):
+    if not local_request(request):
+        raise HTTPException(403, "Cet atelier s’utilise depuis AutoSec Academy en local.")
+
+
+def authorized_session(session_id: UUID, token: str):
+    session = sessions.get(session_id)
+    if not session or session.closing or len(token) > 128 or not secrets.compare_digest(session.token.encode(), token.encode()):
+        return None
+    session.touched = time.monotonic()
+    return session
+
+
+def require_session(request: Request, session_id: UUID, authorization: str):
+    require_local(request)
+    session = authorized_session(session_id, authorization.removeprefix("Bearer ")) if authorization.startswith("Bearer ") else None
+    if not session:
+        raise HTTPException(404, "Cette session Linux est introuvable ou a expiré.")
+    return session
+
+
+class PythonSource(BaseModel):
+    source: str = Field(max_length=32768)
+
+
+@router.get("/status")
+async def status(request: Request):
+    require_local(request)
+    return {"available": Runner.configured() is not None}
+
+
+@router.post("/sessions", status_code=201)
+async def start(request: Request):
+    require_local(request)
+    runner = Runner.configured()
+    if runner is None:
+        raise HTTPException(503, "Le moteur Ubuntu local est indisponible.")
+    async with manager_lock:
+        if len(sessions) >= max_sessions:
+            raise HTTPException(429, "Les deux places Linux locales sont occupées.")
+        session = Session(uuid4(), secrets.token_urlsafe(32), runner)
+        sessions[session.id] = session
+        session.boot = asyncio.create_task(session.start())
+    return {"id": session.id, "token": session.token}
+
+
+@router.delete("/sessions/{session_id}")
+async def end(request: Request, session_id: UUID, authorization: str = Header(default="")):
+    async with manager_lock:
+        session = require_session(request, session_id, authorization)
+        try:
+            await remove(session)
+        except (OSError, TimeoutError, RunnerUnavailable) as error:
+            log.warning("Nettoyage de la session Ubuntu : %s", error)
+            raise HTTPException(503, "La session n’a pas pu être fermée. Réessaie.") from error
+    return {"closed": True}
+
+
+async def editor_operation(session: Session, action: str, source=None):
+    if source is not None and len(source.encode("utf-8")) > 32768:
+        raise HTTPException(422, "Le fichier dépasse 32 Kio.")
+    try:
+        response = await session.exchange(action, source)
+    except (OSError, TimeoutError, RunnerUnavailable, ValueError) as error:
+        log.warning("Atelier Linux : %s", error)
+        raise HTTPException(503, "Ubuntu ou l’éditeur Python est indisponible. Réinitialise la session.") from error
+    if "error" in response:
+        raise HTTPException(422, "Le fichier ou le programme Python est indisponible dans cette session.")
+    response.pop("id", None)
+    return response
+
+
+@router.get("/sessions/{session_id}/python")
+async def python_read(request: Request, session_id: UUID, authorization: str = Header(default="")):
+    session = require_session(request, session_id, authorization)
+    await editor_operation(session, "ping")
+    return await editor_operation(session, "read")
+
+
+@router.put("/sessions/{session_id}/python")
+async def python_save(request: Request, session_id: UUID, body: PythonSource, authorization: str = Header(default="")):
+    return await editor_operation(require_session(request, session_id, authorization), "save", body.source)
+
+
+@router.post("/sessions/{session_id}/python/run")
+async def python_run(request: Request, session_id: UUID, body: PythonSource, authorization: str = Header(default="")):
+    return await editor_operation(require_session(request, session_id, authorization), "run", body.source)
+
+
+@router.websocket("/sessions/{session_id}/terminal")
+async def terminal(websocket: WebSocket, session_id: UUID):
+    if not local_request(websocket):
+        await websocket.close(1008)
+        return
+    await websocket.accept()
+    writer = None
+    tasks = []
+    try:
+        token = await asyncio.wait_for(websocket.receive_text(), timeout=4)
+        session = authorized_session(session_id, token)
+        if not session or session.terminal_lock.locked():
+            await websocket.close(1008)
+            return
+        async with session.terminal_lock:
+            await session.wait()
+            reader, writer = await open_serial(session.serial_path(1))
+
+            async def input_from_browser():
+                while True:
+                    command = await websocket.receive_text()
+                    if len(command.encode("utf-8")) > console_limit:
+                        return
+                    session.touched = time.monotonic()
+                    writer.write(command.encode("utf-8"))
+                    await writer.drain()
+
+            async def output_to_browser():
+                while data := await reader.read(4096):
+                    await websocket.send_bytes(data)
+
+            tasks = [asyncio.create_task(input_from_browser()), asyncio.create_task(output_to_browser())]
+            _, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+    except (TimeoutError, OSError, RunnerUnavailable, WebSocketDisconnect, ValueError) as error:
+        if not isinstance(error, WebSocketDisconnect):
+            log.warning("Terminal Ubuntu : %s", error)
+            with suppress(RuntimeError):
+                await websocket.close(1011)
+    finally:
+        for task in tasks:
+            task.cancel()
+        if writer:
+            writer.close()
