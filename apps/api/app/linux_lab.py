@@ -15,7 +15,7 @@ import subprocess
 import time
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from pycdlib import PyCdlib
 
@@ -45,18 +45,22 @@ class Runner:
     work_root: Path
 
     @classmethod
-    def configured(cls):
+    def configured(cls, lab_id: int = 1):
         cache = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "AutoSecAcademy" / "linux"
+        base = cache / "autosec-ubuntu-base.vdi"
         prepared = cache / "autosec-ubuntu-ready.vdi"
-        image = os.environ.get("AUTOSEC_LINUX_LAB_IMAGE", prepared if prepared.is_file() else cache / "autosec-ubuntu-base.vdi")
+        # The warmed Lab 01 image can already contain that lab's seeded files.
+        default_image = prepared if lab_id == 1 and prepared.is_file() else base
+        image = Path(os.environ.get("AUTOSEC_LINUX_LAB_IMAGE", default_image))
         windows_vbox = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Oracle" / "VirtualBox" / "VBoxManage.exe"
         path = os.environ.get("AUTOSEC_LINUX_LAB_VBOX") or shutil.which("VBoxManage")
         if not path and os.name == "nt":
             path = windows_vbox
-        if not image or not path or not Path(image).is_file() or not Path(path).is_file() or not lab_data.is_file():
+        exercise_data = lab_data if lab_id == 1 else lab_profiles
+        if not path or not image.is_file() or not Path(path).is_file() or not exercise_data.is_file():
             return None
-        root = Path(os.environ.get("AUTOSEC_LINUX_LAB_WORKDIR", Path(image).parent / "sessions")).resolve()
-        return cls(str(Path(path).resolve()), Path(image).resolve(), root)
+        root = Path(os.environ.get("AUTOSEC_LINUX_LAB_WORKDIR", image.parent / "sessions")).resolve()
+        return cls(str(Path(path).resolve()), image.resolve(), root)
 
     async def vbox(self, *args: str, timeout: int = 75):
         options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
@@ -359,20 +363,18 @@ class SessionRequest(BaseModel):
 
 
 @router.get("/status")
-async def status(request: Request):
+async def status(request: Request, labId: int = Query(default=1, ge=1, le=3)):
     require_local(request)
-    return {"available": Runner.configured() is not None}
+    return {"available": Runner.configured(labId) is not None}
 
 
 @router.post("/sessions", status_code=201)
 async def start(request: Request, body: SessionRequest | None = None):
     require_local(request)
     lab_id = body.labId if body is not None else 1
-    runner = Runner.configured()
+    runner = Runner.configured(lab_id)
     if runner is None:
         raise HTTPException(503, "Le moteur Ubuntu local est indisponible.")
-    if lab_id != 1 and not lab_profiles.is_file():
-        raise HTTPException(503, "Les données de cet atelier Linux sont indisponibles.")
     async with manager_lock:
         if len(sessions) >= max_sessions:
             raise HTTPException(429, "Les deux places Linux locales sont occupées.")

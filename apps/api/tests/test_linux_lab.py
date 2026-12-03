@@ -2,6 +2,7 @@ import asyncio
 import csv
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import tempfile
 from unittest import TestCase
@@ -28,6 +29,26 @@ def make_profiles(folder: Path) -> Path:
 
 
 class LinuxLabTest(TestCase):
+    def test_new_labs_boot_from_a_disk_that_has_not_been_seeded(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder).resolve()
+            cache = local / "AutoSecAcademy" / "linux"
+            cache.mkdir(parents=True)
+            prepared = cache / "autosec-ubuntu-ready.vdi"
+            prepared.touch()
+            executable = local / "VBoxManage"
+            executable.touch()
+            with patch.dict(os.environ, {
+                "LOCALAPPDATA": str(local), "AUTOSEC_LINUX_LAB_VBOX": str(executable),
+            }, clear=True):
+                self.assertEqual(Runner.configured().image, prepared)
+                self.assertIsNone(Runner.configured(2))
+                self.assertIsNone(Runner.configured(3))
+                base = cache / "autosec-ubuntu-base.vdi"
+                base.touch()
+                self.assertEqual(Runner.configured(2).image, base)
+                self.assertEqual(Runner.configured(3).image, base)
+
     def test_only_local_course_origin_is_allowed(self):
         def visitor(ip, origin):
             return Request({"type": "http", "client": (ip, 12345), "headers": [(b"origin", origin.encode())]})

@@ -146,7 +146,7 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
   useEffect(() => {
     let active = true;
     async function restore() {
-      const { available: ready } = await request<{ available: boolean }>("/status");
+      const { available: ready } = await request<{ available: boolean }>(`/status?labId=${labId}`);
       if (!active) return;
       setAvailable(ready);
       if (!ready) return;

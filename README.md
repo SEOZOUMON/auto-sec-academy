@@ -53,6 +53,8 @@ vitesses affichées et de référence. Le Lab 03 examine les retards de livraiso
 Le moteur local actuel utilise VirtualBox sur Windows. Depuis PowerShell, prépare
 l’image Ubuntu officielle, puis démarre le frontend et FastAPI comme d’habitude.
 Le téléchargement est conservé dans le cache local et sa somme SHA-256 est vérifiée.
+Les Labs 02 et 03 démarrent depuis l’image vierge pour initialiser leurs fichiers.
+Si `AUTOSEC_LINUX_LAB_IMAGE` est défini, utilise une image Ubuntu cloud vierge.
 
 ```powershell
 .\scripts\prepare-linux-lab.ps1
