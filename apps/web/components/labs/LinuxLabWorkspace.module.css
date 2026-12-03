@@ -72,7 +72,22 @@
 .transport label { flex: 1 1 12rem; display: flex; gap: .6rem; align-items: center; }
 .transport input { flex: 1; min-width: 6rem; accent-color: #7dd3fc; }
 .transport output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.driving { border-top: 1px solid #2a3949; display: grid; gap: .75rem; margin-top: 1rem; padding-top: 1rem; }
+.driving h4, .driving .gauges, .drivingIndicators { margin: 0; }
+.drivingIndicators { display: flex; align-items: center; gap: .65rem; color: #c9d6e4; font-size: .9rem; }
+.drivingIndicators span { color: #8295a9; font-size: 1.1rem; }
+.drivingIndicators [data-active="true"] { color: #ffd578; animation: indicatorBlink 1s steps(1, end) infinite; }
+.drivingActions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.drivingActions button[aria-pressed="true"] { border-color: #ffd578; color: #ffd578; background: #382e20; }
 .workspace button:disabled { opacity: .55; cursor: not-allowed; }
+
+@keyframes indicatorBlink {
+  50% { opacity: .35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drivingIndicators [data-active="true"] { animation: none; }
+}
 
 @media (max-width: 850px) {
   .panels { grid-template-columns: minmax(0, 1fr); }
