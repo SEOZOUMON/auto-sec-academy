@@ -71,9 +71,14 @@ route vers Internet ni dossier hôte partagé. Les commandes
 `sudo apt update` et `sudo apt install autosec-lab-data` utilisent à la demande
 le dépôt local, qui fournit un paquet pédagogique de mesures synthétiques. Le
 démarrage prépare les fichiers du Lab et désactive les minuteurs APT.
-**Réinitialiser le Lab** remplace la VM et ses fichiers. Deux sessions locales
-peuvent tourner en parallèle. Une session expire après 15 minutes d’inactivité
-ou 90 minutes d’utilisation. Ce moteur est accessible depuis `localhost`.
+**Mettre Ubuntu en pause** sauvegarde l’état de la VM sur disque, y compris les
+processus. **Reprendre Ubuntu** restaure la même session depuis ce navigateur,
+même après avoir fermé l’onglet ou redémarré l’API locale. Le bouton
+**Terminer et effacer** libère la place et supprime les fichiers de la VM.
+**Réinitialiser le Lab** remplace la VM. Le moteur local accepte deux sessions,
+y compris les sessions en pause. Une session en fonctionnement expire après
+15 minutes d’inactivité ou 90 minutes d’utilisation. Le moteur est accessible
+depuis `localhost`.
 
 Pour une plateforme hébergée, Ubuntu et le moteur de virtualisation tournent côté
 serveur. L’apprenant utilise son navigateur. Le moteur actuel reste local sur

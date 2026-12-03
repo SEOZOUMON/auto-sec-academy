@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 import csv
 from dataclasses import dataclass, field
+from hashlib import sha256
 from io import BytesIO, StringIO
 import json
 import logging
@@ -13,6 +14,7 @@ import secrets
 import shutil
 import subprocess
 import time
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -37,6 +39,10 @@ lab_profiles = lab_data.with_name("linuxLabProfiles.json")
 
 
 class RunnerUnavailable(Exception):
+    pass
+
+
+class SessionPaused(Exception):
     pass
 
 
@@ -214,6 +220,9 @@ class Session:
     registered: bool = False
     owns_folder: bool = False
     closing: bool = False
+    paused_at: float | None = None
+    token_digest: str | None = None
+    lifecycle_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     terminals: TerminalChannels = field(default_factory=TerminalChannels)
     editor_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     editor: tuple | None = None
@@ -225,6 +234,17 @@ class Session:
     @property
     def folder(self):
         return self.runner.work_root / self.name
+
+    @property
+    def paused(self):
+        return self.paused_at is not None
+
+    @property
+    def saved_state_file(self):
+        return self.folder / "resume.json"
+
+    def digest(self):
+        return self.token_digest or sha256(self.token.encode()).hexdigest()
 
     def serial_path(self, channel: int):
         if os.name == "nt":
@@ -260,14 +280,64 @@ class Session:
         if self.boot:
             await asyncio.shield(self.boot)
 
+    def disconnect_editor(self):
+        if self.editor:
+            self.editor[1].close()
+            self.editor = None
+
+    def record_pause(self, now):
+        state = {
+            "version": 1, "lab": self.lab_id, "tokenDigest": self.digest(),
+            "activeSeconds": max(0, now - self.created), "terminals": self.terminals.snapshot(),
+        }
+        pending = self.saved_state_file.with_suffix(".pending")
+        pending.write_text(json.dumps(state), encoding="utf-8")
+        pending.replace(self.saved_state_file)
+
+    async def suspend(self):
+        async with self.lifecycle_lock:
+            if self.closing:
+                raise RunnerUnavailable("closing")
+            if self.paused:
+                return
+            await self.wait()
+            async with self.terminals.lock, self.editor_lock:
+                now = time.monotonic()
+                await asyncio.to_thread(self.record_pause, now)
+                self.terminals.disconnect()
+                self.disconnect_editor()
+                try:
+                    await self.runner.vbox("controlvm", self.name, "savestate", timeout=120)
+                except (OSError, TimeoutError, RunnerUnavailable):
+                    # A timeout can arrive after VirtualBox has committed the state.
+                    state = await self.runner.vbox("showvminfo", self.name, "--machinereadable", timeout=15)
+                    if 'VMState="saved"' not in state:
+                        self.saved_state_file.unlink(missing_ok=True)
+                        raise
+                self.paused_at = now
+
+    async def resume(self):
+        async with self.lifecycle_lock:
+            if self.closing:
+                raise RunnerUnavailable("closing")
+            if self.paused_at is None:
+                return
+            await self.runner.vbox("startvm", self.name, "--type", "headless")
+            now = time.monotonic()
+            self.created += now - self.paused_at
+            self.paused_at = None
+            self.touched = now
+            try:
+                self.saved_state_file.unlink(missing_ok=True)
+            except OSError as error:
+                log.warning("Métadonnées de pause Ubuntu : %s", error)
+
     async def destroy(self):
         if self.boot:
             with suppress(Exception, asyncio.CancelledError):
                 await asyncio.shield(self.boot)
         self.terminals.close()
-        if self.editor:
-            self.editor[1].close()
-            self.editor = None
+        self.disconnect_editor()
         if self.registered:
             configuration = await self.runner.vbox("showvminfo", self.name, "--machinereadable", timeout=15)
             if 'VMState="running"' in configuration or 'VMState="paused"' in configuration:
@@ -288,6 +358,8 @@ class Session:
     async def exchange(self, action: str, source=None):
         await self.wait()
         async with self.editor_lock:
+            if self.paused:
+                raise SessionPaused()
             if self.editor is None:
                 self.editor = await open_serial(self.serial_path(2))
             reader, writer = self.editor
@@ -298,7 +370,8 @@ class Session:
                 writer.write((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
                 await writer.drain()
                 try:
-                    while line := await asyncio.wait_for(reader.readline(), min(12, max(0.1, deadline - time.monotonic()))):
+                    interval = 3 if action == "ping" else 12
+                    while line := await asyncio.wait_for(reader.readline(), min(interval, max(0.1, deadline - time.monotonic()))):
                         result = json.loads(line)
                         if isinstance(result, dict) and result.get("id") == request_id and "action" not in result:
                             return result
@@ -315,14 +388,50 @@ sessions: dict[UUID, Session] = {}
 manager_lock = asyncio.Lock()
 
 
-async def remove(session: Session):
-    session.closing = True
-    try:
-        await session.destroy()
-    except BaseException:
-        session.closing = False
-        raise
-    sessions.pop(session.id, None)
+def expired(session: Session, now: float):
+    return not session.paused and (now - session.touched > idle_seconds or now - session.created > max_age_seconds)
+
+
+async def remove(session: Session, *, preserve_saved=False, only_expired=False):
+    async with session.lifecycle_lock:
+        if (preserve_saved and session.paused) or (only_expired and not expired(session, time.monotonic())):
+            return
+        session.closing = True
+        try:
+            await session.destroy()
+        except BaseException:
+            session.closing = False
+            raise
+        sessions.pop(session.id, None)
+
+
+async def restore_saved_sessions():
+    runner = Runner.configured()
+    if runner is None:
+        return
+    for manifest in runner.work_root.glob("AutoSec-Lab-*/resume.json"):
+        if len(sessions) >= max_sessions:
+            break
+        try:
+            session_id = UUID(manifest.parent.name.removeprefix("AutoSec-Lab-"))
+            if manifest.is_symlink() or manifest.stat().st_size > 5_000_000:
+                continue
+            if manifest.parent.resolve() != runner.work_root / f"AutoSec-Lab-{session_id.hex}":
+                continue
+            state = json.loads(manifest.read_text(encoding="utf-8"))
+            digest, lab = state["tokenDigest"], state["lab"]
+            if state["version"] != 1 or len(digest) != 64 or len(bytes.fromhex(digest)) != 32 or type(lab) is not int or lab not in (1, 2, 3):
+                continue
+            now = time.monotonic()
+            runtime = max(0, min(max_age_seconds, float(state["activeSeconds"])))
+            session = Session(session_id, "", runner, lab_id=lab, created=now - runtime,
+                              registered=True, owns_folder=True, paused_at=now, token_digest=digest)
+            session.terminals.restore(state["terminals"])
+            vm = await runner.vbox("showvminfo", session.name, "--machinereadable", timeout=15)
+            if 'VMState="saved"' in vm:
+                sessions[session_id] = session
+        except (OSError, ValueError, TypeError, KeyError, TimeoutError, RunnerUnavailable) as error:
+            log.warning("État Ubuntu en pause ignoré : %s", error)
 
 
 async def reap():
@@ -330,12 +439,13 @@ async def reap():
         await asyncio.sleep(20)
         now = time.monotonic()
         async with manager_lock:
-            expired = [s for s in sessions.values() if now - s.touched > idle_seconds or now - s.created > max_age_seconds]
-            await asyncio.gather(*(remove(s) for s in expired), return_exceptions=True)
+            inactive = [s for s in sessions.values() if expired(s, now)]
+            await asyncio.gather(*(remove(s, only_expired=True) for s in inactive), return_exceptions=True)
 
 
 @asynccontextmanager
 async def workspace_runtime():
+    await restore_saved_sessions()
     task = asyncio.create_task(reap())
     try:
         yield
@@ -343,7 +453,7 @@ async def workspace_runtime():
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
-        await asyncio.gather(*(remove(s) for s in list(sessions.values())), return_exceptions=True)
+        await asyncio.gather(*(remove(s, preserve_saved=True) for s in list(sessions.values())), return_exceptions=True)
 
 
 def local_request(request):
@@ -357,7 +467,7 @@ def require_local(request: Request):
 
 def authorized_session(session_id: UUID, token: str):
     session = sessions.get(session_id)
-    if not session or session.closing or len(token) > 128 or not secrets.compare_digest(session.token.encode(), token.encode()):
+    if not session or session.closing or len(token) > 128 or not secrets.compare_digest(session.digest(), sha256(token.encode()).hexdigest()):
         return None
     session.touched = time.monotonic()
     return session
@@ -382,7 +492,10 @@ class SessionRequest(BaseModel):
 @router.get("/status")
 async def status(request: Request, labId: int = Query(default=1, ge=1, le=3)):
     require_local(request)
-    return {"available": Runner.configured(labId) is not None, "terminalVersion": 2, "terminalLimit": MAX_TERMINALS}
+    return {
+        "available": Runner.configured(labId) is not None,
+        "terminalVersion": 2, "terminalLimit": MAX_TERMINALS, "suspendSupported": True,
+    }
 
 
 @router.post("/sessions", status_code=201)
@@ -394,11 +507,31 @@ async def start(request: Request, body: SessionRequest | None = None):
         raise HTTPException(503, "Le moteur Ubuntu local est indisponible.")
     async with manager_lock:
         if len(sessions) >= max_sessions:
-            raise HTTPException(429, "Les deux places Linux locales sont occupées.")
+            raise HTTPException(429, "Les deux places Linux locales sont occupées, y compris les sessions en pause.")
         session = Session(uuid4(), secrets.token_urlsafe(32), runner, lab_id=lab_id)
         sessions[session.id] = session
         session.boot = asyncio.create_task(session.start())
     return {"id": session.id, "token": session.token, "labId": session.lab_id}
+
+
+@router.get("/sessions/{session_id}/state")
+async def session_state(request: Request, session_id: UUID, authorization: str = Header(default="")):
+    session = require_session(request, session_id, authorization)
+    return {"paused": session.paused, "labId": session.lab_id}
+
+
+@router.post("/sessions/{session_id}/power/{action}")
+async def set_power(request: Request, session_id: UUID, action: Literal["pause", "resume"], authorization: str = Header(default="")):
+    session = require_session(request, session_id, authorization)
+    try:
+        if action == "pause":
+            await session.suspend()
+        else:
+            await session.resume()
+    except (OSError, TimeoutError, RunnerUnavailable) as error:
+        log.warning("Pause ou reprise de la session Ubuntu : %s", error)
+        raise HTTPException(503, "La pause ou la reprise d’Ubuntu a échoué. Réessaie.") from error
+    return {"paused": session.paused, "labId": session.lab_id}
 
 
 @router.delete("/sessions/{session_id}")
@@ -418,6 +551,8 @@ async def editor_operation(session: Session, action: str, source=None):
         raise HTTPException(422, "Le fichier dépasse 32 Kio.")
     try:
         response = await session.exchange(action, source)
+    except SessionPaused as error:
+        raise HTTPException(409, "La session Ubuntu est en pause.") from error
     except (OSError, TimeoutError, RunnerUnavailable, ValueError) as error:
         log.warning("Atelier Linux : %s", error)
         raise HTTPException(503, "Ubuntu ou l’éditeur Python est indisponible. Réinitialise la session.") from error
@@ -450,6 +585,8 @@ async def close_terminal(request: Request, session_id: UUID, channel: UUID, auth
     session = require_session(request, session_id, authorization)
     channels = session.terminals
     async with channels.lock:
+        if session.paused:
+            raise HTTPException(409, "La session Ubuntu est en pause.")
         history = channels.histories.get(channel)
         if history and not history.exited:
             try:
@@ -473,22 +610,25 @@ async def terminal(websocket: WebSocket, session_id: UUID, channel: UUID):
     try:
         token = await asyncio.wait_for(websocket.receive_text(), timeout=4)
         session = authorized_session(session_id, token)
-        if not session:
+        if not session or session.paused:
             await websocket.close(1008)
             return
         channels = session.terminals
         async with channels.lock:
+            if session.paused or session.closing:
+                await websocket.close(1008)
+                return
             history = channels.histories.get(channel)
+            if channels.writer is None and (history is None or not history.exited):
+                await session.exchange("ping")
+                if session.closing:
+                    await websocket.close(1008)
+                    return
+                channels.attach(*await open_serial(session.serial_path(1)))
             if history is None:
                 if len(channels.histories) >= MAX_TERMINALS:
                     await websocket.close(1008)
                     return
-                if channels.writer is None:
-                    await session.exchange("ping")
-                    if session.closing:
-                        await websocket.close(1008)
-                        return
-                    channels.attach(*await open_serial(session.serial_path(1)))
                 history = TerminalHistory()
                 channels.histories[channel] = history
                 try:
@@ -496,6 +636,7 @@ async def terminal(websocket: WebSocket, session_id: UUID, channel: UUID):
                 except OSError:
                     channels.histories.pop(channel, None)
                     raise
+            generation = channels.generation
 
         async def input_from_browser():
             while True:
@@ -520,7 +661,7 @@ async def terminal(websocket: WebSocket, session_id: UUID, channel: UUID):
             cursor = history.offset
             revision = -1
             await websocket.send_json({"type": "connected"})
-            while True:
+            while channels.generation == generation:
                 history.changed.clear()
                 if revision != channels.position_revision:
                     revision = channels.position_revision
