@@ -11,10 +11,27 @@ import styles from "./LinuxLabWorkspace.module.css";
 type LinuxLabId = 1 | 2 | 3;
 type Lease = { id: string; token: string; labId: LinuxLabId };
 type SourceReply = { source: string; labId: LinuxLabId };
+type PowerReply = { paused: boolean; labId: LinuxLabId };
 type Sample = { time: number; speed: number; rpm: number; row?: string; referenceSpeed?: number; delay?: number };
 type PythonResult = { output: string; exitCode: number; timedOut: boolean; truncated: boolean };
 
 const api = `${process.env.NEXT_PUBLIC_LINUX_LAB_API_URL ?? "http://127.0.0.1:8000"}/api/v1/linux-lab`;
+
+function terminalKeys(id: string) {
+  const key = `autosec-terminals:${api}/sessions/${id}/terminals`;
+  return [key, `${key}:active`];
+}
+
+function editorDraftKey(id: string) {
+  return `autosec-linux-python:${id}`;
+}
+
+function forgetSession(key: string, id: string) {
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    if ((JSON.parse(storage.getItem(key) ?? "null") as Partial<Lease> | null)?.id === id) storage.removeItem(key);
+    for (const entry of [...terminalKeys(id), editorDraftKey(id)]) storage.removeItem(entry);
+  }
+}
 
 class LabRequestError extends Error {
   constructor(message: string, readonly status: number) {
@@ -140,9 +157,12 @@ function SyntheticDashboard({ labId, position }: { labId: LinuxLabId; position: 
 export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId: string | null; labId?: LinuxLabId }) {
   const [available, setAvailable] = useState<boolean | null>(null);
   const [terminalLimit, setTerminalLimit] = useState(0);
+  const [suspendSupported, setSuspendSupported] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [dashboard, setDashboard] = useState<DashboardPosition | null>(null);
   const [lease, setLease] = useState<Lease | null>(null);
   const [source, setSource] = useState("");
+  const [savedSource, setSavedSource] = useState("");
   const [editorReady, setEditorReady] = useState(false);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -157,14 +177,15 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
   useEffect(() => {
     let active = true;
     async function restore() {
-      const { available: ready, terminalVersion, terminalLimit: limit } = await request<{
-        available: boolean; terminalVersion?: number; terminalLimit?: number;
+      const { available: ready, terminalVersion, terminalLimit: limit, suspendSupported: canSuspend } = await request<{
+        available: boolean; terminalVersion?: number; terminalLimit?: number; suspendSupported?: boolean;
       }>(`/status?labId=${labId}`);
       if (!active) return;
       setAvailable(ready);
       setTerminalLimit(terminalVersion === 2 ? limit ?? 0 : 0);
+      setSuspendSupported(canSuspend === true);
       if (!ready) return;
-      const stored = window.sessionStorage.getItem(key);
+      const stored = window.sessionStorage.getItem(key) ?? window.localStorage.getItem(key);
       if (!stored) return;
       const storedLease = JSON.parse(stored) as Partial<Lease> | null;
       if (!storedLease?.id || !storedLease.token || (storedLease.labId ?? 1) !== labId) {
@@ -175,11 +196,24 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
       current.current = previous;
       setWorking(true);
       try {
+        if (canSuspend) {
+          const state = await request<PowerReply>(`/sessions/${previous.id}/state`, undefined, previous);
+          if (state.labId !== labId) throw new LabRequestError("Cette session appartient à un autre Lab.", 404);
+          if (state.paused) {
+            if (active && current.current === previous) {
+              setLease(previous);
+              setPaused(true);
+              setMessage("Session Ubuntu en pause.");
+            }
+            return;
+          }
+        }
         const { source: saved, labId: sessionLab } = await request<SourceReply>(`/sessions/${previous.id}/python`, undefined, previous);
         if (sessionLab !== labId) throw new LabRequestError("Cette session appartient à un autre Lab.", 404);
         if (active && current.current === previous) {
           setLease(previous);
-          setSource(saved);
+          setSource(window.localStorage.getItem(editorDraftKey(previous.id)) ?? saved);
+          setSavedSource(saved);
           setEditorReady(true);
         }
       } catch (cause) {
@@ -187,7 +221,7 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
           if (cause instanceof LabRequestError && cause.status === 404) {
             current.current = null;
             setLease(null);
-            window.sessionStorage.removeItem(key);
+            forgetSession(key, previous.id);
             setMessage("La session précédente a expiré.");
           } else {
             setLease(previous);
@@ -201,6 +235,43 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
     void restore().catch(() => { if (active) setAvailable(false); });
     return () => { active = false; };
   }, [key, labId]);
+
+  async function changePower() {
+    if (!lease || working) return;
+    setWorking(true);
+    setError("");
+    setMessage(paused ? "Reprise de la session Ubuntu…" : "Sauvegarde de la session Ubuntu…");
+    try {
+      if (!paused) {
+        for (const name of terminalKeys(lease.id)) {
+          const value = window.sessionStorage.getItem(name);
+          if (value !== null) window.localStorage.setItem(name, value);
+        }
+        const draft = editorDraftKey(lease.id);
+        if (editorReady && source !== savedSource) window.localStorage.setItem(draft, source);
+        else window.localStorage.removeItem(draft);
+        window.localStorage.setItem(key, JSON.stringify(lease));
+      }
+      const path = `/sessions/${lease.id}`;
+      const state = await request<PowerReply>(`${path}/power/${paused ? "resume" : "pause"}`, { method: "POST" }, lease);
+      setPaused(state.paused);
+      if (state.paused) {
+        setEditorReady(false);
+        setMessage("Session mise en pause. Reviens dans ce Lab pour la reprendre.");
+      } else {
+        const { source: saved } = await request<SourceReply>(`${path}/python`, undefined, lease);
+        setSource(window.localStorage.getItem(editorDraftKey(lease.id)) ?? saved);
+        setSavedSource(saved);
+        setEditorReady(true);
+        setMessage("Session Ubuntu reprise.");
+      }
+    } catch (cause) {
+      setMessage("");
+      setError(cause instanceof Error ? cause.message : "La pause ou la reprise d’Ubuntu a échoué.");
+    } finally {
+      setWorking(false);
+    }
+  }
 
   async function changeSession(action: "start" | "reset" | "end") {
     const prompt = action === "end" ? "Fermer la session Ubuntu ?" : "Réinitialiser Ubuntu ?";
@@ -217,14 +288,14 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
         } catch (cause) {
           if (!(cause instanceof LabRequestError) || cause.status !== 404) throw cause;
         }
-        window.sessionStorage.removeItem(key);
-        window.sessionStorage.removeItem(`autosec-terminals:${api}/sessions/${previous.id}/terminals`);
-        window.sessionStorage.removeItem(`autosec-terminals:${api}/sessions/${previous.id}/terminals:active`);
+        forgetSession(key, previous.id);
         setLease(null);
         current.current = null;
       }
       setEditorReady(false);
+      setPaused(false);
       setSource("");
+      setSavedSource("");
       setDashboard(null);
       if (action === "end") {
         setMessage("Session Ubuntu fermée.");
@@ -239,6 +310,7 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
       const { source: starter, labId: sessionLab } = await request<SourceReply>(`/sessions/${next.id}/python`, undefined, next);
       if (sessionLab !== labId) throw new Error("L’éditeur a répondu pour un autre Lab.");
       setSource(starter);
+      setSavedSource(starter);
       setEditorReady(true);
       setMessage("Session Ubuntu prête.");
     } catch (cause) {
@@ -260,12 +332,18 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
         const { source: saved, labId: sessionLab } = await request<SourceReply>(path, undefined, lease);
         if (sessionLab !== labId) throw new Error("L’éditeur a répondu pour un autre Lab.");
         setSource(saved);
+        setSavedSource(saved);
+        window.localStorage.removeItem(editorDraftKey(lease.id));
         setMessage("Fichier relu depuis Ubuntu.");
       } else if (action === "save") {
         await request(path, { method: "PUT", body: JSON.stringify({ source }) }, lease);
+        setSavedSource(source);
+        window.localStorage.removeItem(editorDraftKey(lease.id));
         setMessage("atelier.py enregistré dans Ubuntu.");
       } else {
         setResult(await request<PythonResult>(`${path}/run`, { method: "POST", body: JSON.stringify({ source }) }, lease));
+        setSavedSource(source);
+        window.localStorage.removeItem(editorDraftKey(lease.id));
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "L’action Python a échoué.");
@@ -282,11 +360,14 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
           <p className={styles.hint}>Terminal Bash et fichiers Python dans une session Ubuntu isolée.</p>
         </div>
         <div className={styles.controls}>
-          <button className="primaryButton" disabled={!available || working} type="button" onClick={() => void changeSession(lease ? "reset" : "start")}>
-            {lease ? "Réinitialiser le Lab" : "Démarrer Ubuntu"}
+          <button className="primaryButton" disabled={!available || working} type="button"
+            onClick={() => void (lease && suspendSupported ? changePower() : changeSession(lease ? "reset" : "start"))}>
+            {lease && suspendSupported ? paused ? "Reprendre Ubuntu" : "Mettre Ubuntu en pause" : lease ? "Réinitialiser le Lab" : "Démarrer Ubuntu"}
           </button>
+          {lease && suspendSupported && <button className="secondaryButton" disabled={working} type="button"
+            onClick={() => void changeSession("reset")}>Réinitialiser le Lab</button>}
           {lease && <button className="secondaryButton" disabled={working} type="button" onClick={() => void changeSession("end")}>
-            Fermer la session
+            {suspendSupported ? "Terminer et effacer" : "Fermer la session"}
           </button>}
         </div>
       </header>
@@ -324,7 +405,9 @@ export default function LinuxLabWorkspace({ accountId, labId = 1 }: { accountId:
             endpoint={`${api}/sessions/${lease.id}/terminals`} token={lease.token}
             limit={terminalLimit} onDashboard={updateDashboard}
           /> : lease && terminalLimit === 0 ? <LinuxTerminal key={lease.id} lease={lease} />
-            : <div className={styles.terminalEmpty}>{lease && working ? "Le terminal sera prêt après l’initialisation de la session." : "Démarre Ubuntu pour ouvrir le terminal."}</div>}
+            : <div className={styles.terminalEmpty}>{paused ? "Reprends Ubuntu pour retrouver tes terminaux."
+              : lease && working ? "Le terminal sera prêt après l’initialisation de la session."
+                : "Démarre Ubuntu pour ouvrir le terminal."}</div>}
         </section>
         <SyntheticDashboard labId={labId} position={dashboard} />
       </div>
