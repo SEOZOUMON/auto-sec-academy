@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   AuthSession,
@@ -107,7 +106,6 @@ function CyberMascot() {
 }
 
 export default function AccountSecurityPanel() {
-  const router = useRouter();
   const [session, setSession] = useState<AuthSession | null>(null);
   const [checking, setChecking] = useState(true);
 
@@ -230,7 +228,7 @@ export default function AccountSecurityPanel() {
     await logoutAccount();
     try { window.localStorage.removeItem(getStorageKey(session?.id)); } catch {}
     setSession(null);
-    router.push("/auth?mode=login");
+    window.location.replace("/");
   }
 
   async function handleUpdate(e: React.FormEvent) {

@@ -10,6 +10,27 @@ export type AuthSession = {
   provider: string;
 };
 
+let sessionUpdate = Promise.resolve(true);
+let pending: { token: string | null; request: Promise<boolean> } | undefined;
+
+export function synchronizeMemberSession(token: string | null) {
+  if (pending?.token === token) return pending.request;
+  const request = sessionUpdate.then(async () => {
+    try {
+      const response = await fetch("/api/session", token ? {
+        method: "POST", headers: { Authorization: `Bearer ${token}` },
+      } : { method: "DELETE" });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  });
+  pending = { token, request };
+  sessionUpdate = request;
+  void request.then(() => { if (pending?.request === request) pending = undefined; });
+  return request;
+}
+
 export function mapUserToSession(user: User): AuthSession {
   const meta = user.user_metadata ?? {};
   const email = user.email ?? "";
@@ -35,14 +56,14 @@ export async function getActiveSession(): Promise<AuthSession | null> {
     const url = new URL(window.location.href);
     const code = url.searchParams.get("code");
     if (code) {
-      await supabase.auth.exchangeCodeForSession(code);
       url.searchParams.delete("code");
       window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      await supabase.auth.exchangeCodeForSession(code);
     }
   }
 
   const { data } = await supabase.auth.getSession();
-  if (!data.session?.user) return null;
+  if (!data.session?.user || !(await synchronizeMemberSession(data.session.access_token))) return null;
   return mapUserToSession(data.session.user);
 }
 
@@ -70,6 +91,9 @@ export async function registerAccount(params: {
 
   if (error) return { ok: false, error: error.message };
 
+  if (data.session && !(await synchronizeMemberSession(data.session.access_token))) {
+    return { ok: false, error: "L’accès à la formation n’a pas pu être confirmé. Réessaie de te connecter." };
+  }
   const session = data.session?.user ? mapUserToSession(data.session.user) : null;
   return { ok: true, session, needsEmailConfirmation: !data.session };
 }
@@ -87,7 +111,7 @@ export async function loginAccount(params: {
     password: params.password,
   });
 
-  if (error || !data.user) {
+  if (error || !data.user || !data.session) {
     return {
       ok: false,
       error:
@@ -97,6 +121,9 @@ export async function loginAccount(params: {
     };
   }
 
+  if (!(await synchronizeMemberSession(data.session.access_token))) {
+    return { ok: false, error: "L’accès à la formation n’a pas pu être confirmé. Réessaie de te connecter." };
+  }
   return { ok: true, session: mapUserToSession(data.user) };
 }
 
@@ -195,6 +222,9 @@ export async function updateAccountCredentials(params: {
 }
 
 export async function logoutAccount() {
-  if (!supabase) return;
-  await supabase.auth.signOut();
+  try {
+    await supabase?.auth.signOut();
+  } finally {
+    await synchronizeMemberSession(null);
+  }
 }

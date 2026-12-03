@@ -11,6 +11,7 @@ from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+import jwt
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pycdlib import PyCdlib
@@ -224,12 +225,17 @@ class LinuxLabTest(TestCase):
             profiles = make_profiles(root)
             with (
                 patch("app.linux_lab.lab_profiles", profiles),
+                patch("app.auth.member_secret", "test-key-for-the-local-member-session"),
                 patch.dict(sessions, clear=True),
                 patch.object(Runner, "configured", return_value=runner),
                 patch.object(Session, "start", new_callable=AsyncMock) as boot,
                 patch("app.linux_lab.editor_operation", new_callable=AsyncMock, return_value={"source": "", "labId": 99}),
                 TestClient(app) as client,
             ):
+                self.assertEqual(client.post(prefix, headers=headers).status_code, 401)
+                client.cookies.set("autosec-member", jwt.encode({
+                    "sub": "first-member", "aud": "autosec-member", "exp": int(time.time()) + 120,
+                }, "test-key-for-the-local-member-session", algorithm="HS256"))
                 for value in (0, 4, True, 2.0, "2", None):
                     with self.subTest(disallowed=value):
                         response = client.post(prefix, headers=headers, json={"labId": value})
@@ -246,6 +252,12 @@ class LinuxLabTest(TestCase):
                         contents = client.get(f"{path}/python", headers=authorization)
                         self.assertEqual(contents.status_code, 200)
                         self.assertEqual(contents.json(), {"source": "", "labId": lab_id})
+                        owner_cookie = client.cookies.get("autosec-member")
+                        client.cookies.set("autosec-member", jwt.encode({
+                            "sub": "other-member", "aud": "autosec-member", "exp": int(time.time()) + 120,
+                        }, "test-key-for-the-local-member-session", algorithm="HS256"))
+                        self.assertEqual(client.get(f"{path}/python", headers=authorization).status_code, 404)
+                        client.cookies.set("autosec-member", owner_cookie)
                         self.assertEqual(client.delete(path, headers=authorization).status_code, 200)
                 self.assertEqual(boot.await_count, 3)
 

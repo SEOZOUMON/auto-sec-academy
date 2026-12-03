@@ -13,6 +13,7 @@ import {
   sendPasswordResetEmail,
 } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
+import { safeReturnPath } from "../../lib/returnPath";
 
 type AuthMode = "login" | "signup" | "reset" | "reset-sent" | "reset-confirm" | "signup-sent";
 
@@ -112,9 +113,9 @@ export default function AuthPage() {
 
     getActiveSession().then((s) => {
       if (s && requested !== "reset-confirm") {
-        router.replace("/account");
+        router.replace(safeReturnPath(params.get("next")));
       }
-    });
+    }).catch(() => setError("La connexion n’a pas pu être finalisée. Réessaie."));
 
     if (!supabase) return;
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
@@ -132,7 +133,9 @@ export default function AuthPage() {
     setInfo("");
     setPassword("");
     setConfirmPassword("");
-    window.history.replaceState({}, "", `/auth?mode=${next}`);
+    const params = new URLSearchParams(window.location.search);
+    params.set("mode", next);
+    window.history.replaceState({}, "", `/auth?${params}`);
   }
 
   async function handleOAuth(provider: OAuthProviderType) {
@@ -200,7 +203,7 @@ export default function AuthPage() {
           setError(formatAuthError(res.error));
           return;
         }
-        router.push("/account");
+        router.replace(safeReturnPath(new URLSearchParams(window.location.search).get("next")));
         return;
       }
 
@@ -214,7 +217,7 @@ export default function AuthPage() {
           setMode("signup-sent");
           return;
         }
-        router.push("/account");
+        router.replace(safeReturnPath(new URLSearchParams(window.location.search).get("next")));
         return;
       }
 

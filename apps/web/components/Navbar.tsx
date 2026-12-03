@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { logoutAccount } from "../lib/auth";
 import { useLearningSession } from "../lib/learningSession";
 
 export default function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const session = useLearningSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -26,7 +25,7 @@ export default function Navbar() {
   async function handleLogout() {
     await logoutAccount();
     setMenuOpen(false);
-    router.push("/auth?mode=login");
+    window.location.replace("/");
   }
 
   return (
@@ -66,8 +65,8 @@ export default function Navbar() {
             AUTOSEC<span style={{ color: "#34d399" }}>ACADEMY</span>
           </Link>
 
-          <nav style={{ display: "flex", alignItems: "center", gap: "1.15rem", fontSize: "0.9rem" }}>
-            <Link href="/" style={navLinkStyle(pathname === "/")}>
+          {session && <nav aria-label="Espace de formation" style={{ display: "flex", alignItems: "center", gap: "1.15rem", fontSize: "0.9rem" }}>
+            <Link href="/parcours" style={navLinkStyle(pathname === "/parcours")}>
               Parcours
             </Link>
             <Link href="/labs" style={navLinkStyle(pathname.startsWith("/labs"))}>
@@ -82,7 +81,7 @@ export default function Navbar() {
             <Link href="/account" style={navLinkStyle(pathname.startsWith("/account"))}>
               Profil
             </Link>
-          </nav>
+          </nav>}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>

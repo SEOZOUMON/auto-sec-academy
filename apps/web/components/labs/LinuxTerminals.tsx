@@ -8,6 +8,10 @@ export type DashboardPosition = { position: number; revision: number };
 type TerminalTab = { id: string; number: number };
 type TerminalConnection = "Connexion…" | "Connecté" | "Déconnecté" | "Shell terminé";
 
+export function terminalStorageKey(endpoint: string) {
+  return `autosec-terminals:${endpoint.replace(/^http:\/\/localhost:8000(?=\/)/, "http://127.0.0.1:8000")}`;
+}
+
 export function downloadText(name: string, contents: string) {
   const url = URL.createObjectURL(new Blob([contents], { type: "text/plain;charset=utf-8" }));
   const link = document.createElement("a");
@@ -164,7 +168,7 @@ export default function LinuxTerminals({ endpoint, token, limit, onDashboard }: 
   limit: number;
   onDashboard: (position: DashboardPosition) => void;
 }) {
-  const key = `autosec-terminals:${endpoint}`;
+  const key = terminalStorageKey(endpoint);
   const [tabs, setTabs] = useState(() => savedTabs(key, limit));
   const [selected, setSelected] = useState(() => (
     window.sessionStorage.getItem(`${key}:active`) ?? window.localStorage.getItem(`${key}:active`) ?? tabs[0].id
@@ -191,7 +195,7 @@ export default function LinuxTerminals({ endpoint, token, limit, onDashboard }: 
     setError("");
     try {
       const response = await fetch(`${endpoint}/${active.id}`, {
-        method: "DELETE", headers: { Authorization: `Bearer ${token}` },
+        method: "DELETE", headers: { Authorization: `Bearer ${token}` }, credentials: "include",
       });
       if (!response.ok && response.status !== 404) throw Error("La fermeture du terminal a échoué. Réessaie.");
       setTabs(tabs.filter((tab) => tab.id !== active.id));

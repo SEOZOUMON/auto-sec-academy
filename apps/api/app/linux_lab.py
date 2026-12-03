@@ -17,14 +17,25 @@ import time
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, WebSocketException
 from pydantic import BaseModel, Field
 from pycdlib import PyCdlib
+from starlette.requests import HTTPConnection
 
+from app.auth import web_member
 from app.linux_terminal import MAX_TERMINALS, TerminalChannels, TerminalHistory
 
 
-router = APIRouter(prefix="/api/v1/linux-lab", tags=["linux-lab"])
+def require_linux_member(connection: HTTPConnection):
+    member = web_member(connection)
+    if not member:
+        if connection.scope["type"] == "websocket":
+            raise WebSocketException(code=1008)
+        raise HTTPException(401, "Connecte-toi pour utiliser l’atelier Linux.")
+    connection.state.member = member
+
+
+router = APIRouter(prefix="/api/v1/linux-lab", tags=["linux-lab"], dependencies=[Depends(require_linux_member)])
 log = logging.getLogger(__name__)
 origin = "http://localhost:3000"
 loopback = {"127.0.0.1", "::1"}
@@ -214,6 +225,7 @@ class Session:
     token: str
     runner: Runner
     lab_id: int = field(default=1, kw_only=True)
+    owner: str | None = field(default=None, kw_only=True)
     created: float = field(default_factory=time.monotonic)
     touched: float = field(default_factory=time.monotonic)
     boot: asyncio.Task | None = None
@@ -288,6 +300,7 @@ class Session:
     def record_pause(self, now):
         state = {
             "version": 1, "lab": self.lab_id, "tokenDigest": self.digest(),
+            "owner": self.owner,
             "activeSeconds": max(0, now - self.created), "terminals": self.terminals.snapshot(),
         }
         pending = self.saved_state_file.with_suffix(".pending")
@@ -424,7 +437,7 @@ async def restore_saved_sessions():
                 continue
             now = time.monotonic()
             runtime = max(0, min(max_age_seconds, float(state["activeSeconds"])))
-            session = Session(session_id, "", runner, lab_id=lab, created=now - runtime,
+            session = Session(session_id, "", runner, lab_id=lab, owner=state.get("owner"), created=now - runtime,
                               registered=True, owns_folder=True, paused_at=now, token_digest=digest)
             session.terminals.restore(state["terminals"])
             vm = await runner.vbox("showvminfo", session.name, "--machinereadable", timeout=15)
@@ -465,17 +478,21 @@ def require_local(request: Request):
         raise HTTPException(403, "Cet atelier s’utilise depuis AutoSec Academy en local.")
 
 
-def authorized_session(session_id: UUID, token: str):
+def authorized_session(session_id: UUID, token: str, member: str | None = None):
     session = sessions.get(session_id)
     if not session or session.closing or len(token) > 128 or not secrets.compare_digest(session.digest(), sha256(token.encode()).hexdigest()):
         return None
+    if session.owner is not None and session.owner != member:
+        return None
+    if member is not None and session.owner is None:
+        session.owner = member
     session.touched = time.monotonic()
     return session
 
 
 def require_session(request: Request, session_id: UUID, authorization: str):
     require_local(request)
-    session = authorized_session(session_id, authorization.removeprefix("Bearer ")) if authorization.startswith("Bearer ") else None
+    session = authorized_session(session_id, authorization.removeprefix("Bearer "), request.state.member) if authorization.startswith("Bearer ") else None
     if not session:
         raise HTTPException(404, "Cette session Linux est introuvable ou a expiré.")
     return session
@@ -508,7 +525,7 @@ async def start(request: Request, body: SessionRequest | None = None):
     async with manager_lock:
         if len(sessions) >= max_sessions:
             raise HTTPException(429, "Les deux places Linux locales sont occupées, y compris les sessions en pause.")
-        session = Session(uuid4(), secrets.token_urlsafe(32), runner, lab_id=lab_id)
+        session = Session(uuid4(), secrets.token_urlsafe(32), runner, lab_id=lab_id, owner=request.state.member)
         sessions[session.id] = session
         session.boot = asyncio.create_task(session.start())
     return {"id": session.id, "token": session.token, "labId": session.lab_id}
@@ -609,7 +626,7 @@ async def terminal(websocket: WebSocket, session_id: UUID, channel: UUID):
     tasks = []
     try:
         token = await asyncio.wait_for(websocket.receive_text(), timeout=4)
-        session = authorized_session(session_id, token)
+        session = authorized_session(session_id, token, websocket.state.member)
         if not session or session.paused:
             await websocket.close(1008)
             return

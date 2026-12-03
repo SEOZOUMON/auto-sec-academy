@@ -5,7 +5,7 @@ import type { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import profiles from "../../data/linuxLabProfiles.json";
 import defaultSamples from "../../data/linuxLabTelemetry.json";
-import LinuxTerminals, { downloadText, type DashboardPosition } from "./LinuxTerminals";
+import LinuxTerminals, { downloadText, terminalStorageKey, type DashboardPosition } from "./LinuxTerminals";
 import styles from "./LinuxLabWorkspace.module.css";
 
 type LinuxLabId = 1 | 2 | 3;
@@ -15,10 +15,10 @@ type PowerReply = { paused: boolean; labId: LinuxLabId };
 type Sample = { time: number; speed: number; rpm: number; row?: string; referenceSpeed?: number; delay?: number };
 type PythonResult = { output: string; exitCode: number; timedOut: boolean; truncated: boolean };
 
-const api = `${process.env.NEXT_PUBLIC_LINUX_LAB_API_URL ?? "http://127.0.0.1:8000"}/api/v1/linux-lab`;
+const api = `${process.env.NEXT_PUBLIC_LINUX_LAB_API_URL ?? "http://localhost:8000"}/api/v1/linux-lab`;
 
 function terminalKeys(id: string) {
-  const key = `autosec-terminals:${api}/sessions/${id}/terminals`;
+  const key = terminalStorageKey(`${api}/sessions/${id}/terminals`);
   return [key, `${key}:active`];
 }
 
@@ -43,7 +43,7 @@ async function request<T>(path: string, options?: RequestInit, lease?: Lease): P
   const headers = new Headers(options?.headers);
   if (options?.body) headers.set("Content-Type", "application/json");
   if (lease) headers.set("Authorization", `Bearer ${lease.token}`);
-  const response = await fetch(`${api}${path}`, { ...options, headers, cache: "no-store" });
+  const response = await fetch(`${api}${path}`, { ...options, headers, credentials: "include", cache: "no-store" });
   const body = await response.json();
   if (!response.ok) throw new LabRequestError(typeof body.detail === "string" ? body.detail : "L’atelier Linux est indisponible.", response.status);
   return body as T;

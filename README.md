@@ -114,7 +114,15 @@ synchronisent avec Supabase lors d’une connexion.
 
 ## Premier parcours API
 
-Le catalogue de l’API est accessible via `GET /api/v1/paths`. Pour utiliser
+L’accueil et les formulaires de connexion et d’inscription sont publics.
+Le parcours, les cours et les laboratoires s’ouvrent après connexion à un
+compte Supabase vérifié. Ajoute une clé aléatoire de 32 octets ou plus dans
+`AUTOSEC_SESSION_SECRET` côté web. FastAPI lit cette même clé dans
+`apps/web/.env.local` en local, ou dans la variable d’environnement du service.
+Pour Docker Compose, fournis la même valeur via l’environnement de Compose.
+Utilise le même nom d’hôte pour le web et l’API de l’atelier local.
+
+Le catalogue de l’API est accessible après connexion via `GET /api/v1/paths`. Pour utiliser
 les routes privées de FastAPI, crée un compte API via `POST /api/v1/auth/register`
 ou connecte-toi via `POST /api/v1/auth/login`. Envoie le jeton retourné dans
 l’en-tête `Authorization: Bearer <access_token>`. Les routes de progression,

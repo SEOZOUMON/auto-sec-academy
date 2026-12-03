@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { getActiveSession, mapUserToSession, type AuthSession } from "./auth";
+import { getActiveSession, mapUserToSession, synchronizeMemberSession, type AuthSession } from "./auth";
 import { supabase } from "./supabase";
 import {
   getLocalProgress,
@@ -22,15 +22,22 @@ export function LearningSessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     let receivedAuthEvent = false;
+    let authVersion = 0;
 
     function applySession(next: AuthSession | null) {
       setLocalProgressAccount(next?.id ?? null);
       setSession(next);
     }
 
-    const listener = supabase?.auth.onAuthStateChange((_event, current) => {
+    const listener = supabase?.auth.onAuthStateChange((event, current) => {
       receivedAuthEvent = true;
-      if (mounted) applySession(current ? mapUserToSession(current.user) : null);
+      const version = ++authVersion;
+      const update = current || event === "SIGNED_OUT"
+        ? synchronizeMemberSession(current?.access_token ?? null)
+        : Promise.resolve(true);
+      void update.then((valid) => {
+        if (mounted && version === authVersion) applySession(current && valid ? mapUserToSession(current.user) : null);
+      });
     });
 
     void getActiveSession().catch(() => null).then((current) => {

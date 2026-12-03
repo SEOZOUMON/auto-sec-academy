@@ -73,3 +73,14 @@ class AccountAccessTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
+
+    def test_catalogues_et_cours_require_a_member(self):
+        member = {"Authorization": f"Bearer {create_access_token(1)}"}
+        for route, member_status in (
+            ("/paths", 200), ("/commands", 200), ("/labs", 200),
+            ("/labs/987", 404), ("/modules/987", 404), ("/modules/987/quiz", 404),
+        ):
+            with self.subTest(route=route):
+                path = "/api/v1" + route
+                self.assertEqual(self.client.get(path).status_code, 401)
+                self.assertEqual(self.client.get(path, headers=member).status_code, member_status)
