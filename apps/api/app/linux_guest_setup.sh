@@ -21,6 +21,13 @@ dpkg-deb --build --root-owner-group "$package_dir" "$repo/$package"
     "$(stat -c%s "$repo/$package")" "$(sha256sum "$repo/$package" | cut -d' ' -f1)"
 } > "$repo/Packages"
 gzip -n -c "$repo/Packages" > "$repo/Packages.gz"
+{
+  printf 'Origin: AutoSec Academy\nLabel: Atelier Linux\nDate: %s\nSHA256:\n' "$(LC_ALL=C date -Ru)"
+  for index in Packages Packages.gz; do
+    printf ' %s %s %s\n' "$(sha256sum "$repo/$index" | cut -d' ' -f1)" \
+      "$(stat -c%s "$repo/$index")" "$index"
+  done
+} > "$repo/Release"
 
 mkdir -p /etc/apt/autosec-disabled
 shopt -s nullglob
@@ -28,6 +35,7 @@ for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sour
   if [ -f "$source" ]; then mv "$source" /etc/apt/autosec-disabled/; fi
 done
 printf 'deb [trusted=yes] file:/opt/autosec-packages ./\n' > /etc/apt/sources.list.d/autosec-local.list
+printf 'Acquire::Languages "none";\n' > /etc/apt/apt.conf.d/90autosec-local
 
 systemctl mask systemd-networkd-wait-online.service
 systemctl daemon-reload
