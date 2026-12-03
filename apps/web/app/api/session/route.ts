@@ -5,14 +5,20 @@ const noStore = { "Cache-Control": "private, no-store" };
 
 function sameOrigin(request: NextRequest) {
   const site = request.headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
   const origin = request.headers.get("origin");
-  return (!site || site === "same-origin") && (!origin || origin === request.nextUrl.origin);
+  if (!origin || origin === request.nextUrl.origin) return true;
+  try {
+    return new URL(origin).host === request.headers.get("host");
+  } catch {
+    return false;
+  }
 }
 
 function cookieOptions(request: NextRequest, maxAge: number) {
   return {
     maxAge, path: "/", httpOnly: true, sameSite: "lax" as const,
-    secure: request.nextUrl.protocol === "https:",
+    secure: request.nextUrl.protocol === "https:" || request.headers.get("origin")?.startsWith("https:") === true,
   };
 }
 

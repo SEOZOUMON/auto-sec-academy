@@ -42,19 +42,19 @@ export function middleware(request: NextRequest) {
       status: 401, headers: { "Cache-Control": privateCache },
     });
   }
-  const login = new URL("/auth?mode=login", request.url);
+  const login = new URLSearchParams({ mode: "login" });
   const search = new URLSearchParams(request.nextUrl.searchParams);
   if (path === "/account" || path === "/profile") {
     const code = search.get("code");
     if (code) {
-      login.searchParams.set("code", code);
+      login.set("code", code);
       search.delete("code");
     }
   }
-  login.searchParams.set("next", safeReturnPath(path + (search.size ? `?${search}` : "")));
-  const response = NextResponse.redirect(login);
-  response.headers.set("Cache-Control", privateCache);
-  return response;
+  login.set("next", safeReturnPath(path + (search.size ? `?${search}` : "")));
+  return new NextResponse(null, {
+    status: 307, headers: { Location: `/auth?${login}`, "Cache-Control": privateCache },
+  });
 }
 
 export const config = { runtime: "nodejs", matcher: "/:path*" };
