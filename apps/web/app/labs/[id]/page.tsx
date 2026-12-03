@@ -5,6 +5,7 @@ import { use, useEffect, useState, type ComponentType } from "react";
 import CanCaptureWorkspace from "../../../components/labs/CanCaptureWorkspace";
 import DiagnosticCaptureWorkspace from "../../../components/labs/DiagnosticCaptureWorkspace";
 import LinCaptureWorkspace from "../../../components/labs/LinCaptureWorkspace";
+import LinuxLabWorkspace from "../../../components/labs/LinuxLabWorkspace";
 import FlexRayCaptureWorkspace from "../../../components/labs/FlexRayCaptureWorkspace";
 import EthernetCaptureWorkspace from "../../../components/labs/EthernetCaptureWorkspace";
 import DoipCaptureWorkspace from "../../../components/labs/DoipCaptureWorkspace";
@@ -127,7 +128,15 @@ function LabContent({ lab, accountId }: { lab: LabDefinition; accountId: string 
         <p className="heroText">{lab.description}</p>
         {validated && <span className="validatedBadge">✓ {usesMeasurements ? "TP validé localement" : "Flag déjà validé localement"}</span>}
       </header>
-      {workspace}
+      {currentLab.id === 1 ? (
+        <>
+          <LinuxLabWorkspace accountId={accountId} />
+          <details className="labHints">
+            <summary>Scénario CAN simulé du Lab 01</summary>
+            {workspace}
+          </details>
+        </>
+      ) : workspace}
       <details className="labHints">
         <summary>Indices progressifs (1/3, 2/3, 3/3)</summary>
         <div className="hintList">

@@ -32,6 +32,28 @@ Docker Compose démarre aussi PostgreSQL sur le port `5432`.
 docker compose up --build
 ```
 
+## Atelier Linux du Lab 01
+
+Dans le [Lab 01](http://localhost:3000/labs/1), ouvre **Atelier Linux** et clique sur
+**Démarrer Ubuntu**. Le terminal Bash et l’éditeur utilisent le même dossier
+Ubuntu. Exécute `atelier.py` pour analyser les mesures de `mesures.csv`, ou lis
+la même série dans le tableau de bord virtuel.
+
+Le moteur local actuel utilise VirtualBox sur Windows. Depuis PowerShell, prépare
+l’image Ubuntu officielle, puis démarre le frontend et FastAPI comme d’habitude.
+Le téléchargement est conservé dans le cache local et sa somme SHA-256 est vérifiée.
+
+```powershell
+.\scripts\prepare-linux-lab.ps1
+```
+
+La VM temporaire n’a ni carte réseau ni dossier hôte partagé. Les commandes
+`sudo apt update` et `sudo apt install autosec-lab-data` utilisent le dépôt local
+du Lab. Ce dépôt fournit un paquet pédagogique de mesures synthétiques.
+**Réinitialiser le Lab** remplace la VM et ses fichiers. Deux sessions locales
+peuvent tourner en parallèle. Une session expire après 15 minutes d’inactivité
+ou 90 minutes d’utilisation. Ce moteur est accessible depuis `localhost`.
+
 ## Organisation du code
 
 | Emplacement | Rôle |

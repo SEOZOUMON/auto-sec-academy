@@ -1,0 +1,283 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import samples from "../../data/linuxLabTelemetry.json";
+import styles from "./LinuxLabWorkspace.module.css";
+
+type Lease = { id: string; token: string };
+type PythonResult = { output: string; exitCode: number; timedOut: boolean; truncated: boolean };
+
+const api = "http://localhost:8000/api/v1/linux-lab";
+
+class LabRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, options?: RequestInit, lease?: Lease): Promise<T> {
+  const headers = new Headers(options?.headers);
+  if (options?.body) headers.set("Content-Type", "application/json");
+  if (lease) headers.set("Authorization", `Bearer ${lease.token}`);
+  const response = await fetch(`${api}${path}`, { ...options, headers, cache: "no-store" });
+  const body = await response.json();
+  if (!response.ok) throw new LabRequestError(typeof body.detail === "string" ? body.detail : "L’atelier Linux est indisponible.", response.status);
+  return body as T;
+}
+
+function LinuxTerminal({ lease }: { lease: Lease }) {
+  const display = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState("Connexion…");
+
+  useEffect(() => {
+    let active = true;
+    let term: Terminal | undefined;
+    let socket: WebSocket | undefined;
+
+    async function connect() {
+      const { Terminal: Xterm } = await import("@xterm/xterm");
+      if (!active || !display.current) return;
+      term = new Xterm({
+        cols: 80,
+        rows: 18,
+        fontSize: 13,
+        scrollback: 600,
+        screenReaderMode: true,
+        theme: { background: "#0b1118", foreground: "#e2e8f0", cursor: "#7dd3fc" },
+      });
+      term.open(display.current);
+      term.writeln("Démarrage de la console Ubuntu…");
+      socket = new WebSocket(`${api.replace(/^http/, "ws")}/sessions/${lease.id}/terminal`);
+      socket.binaryType = "arraybuffer";
+      socket.onopen = () => { socket?.send(lease.token); };
+      socket.onmessage = ({ data }) => {
+        if (!active) return;
+        term?.write(data instanceof ArrayBuffer ? new Uint8Array(data) : String(data));
+        setState("Connecté");
+      };
+      socket.onclose = () => {
+        if (!active) return;
+        setState("Déconnecté");
+        term?.writeln("\r\nTerminal fermé. Recharge la session ou réinitialise le Lab.");
+      };
+      term.onData((input) => {
+        if (socket?.readyState === WebSocket.OPEN) socket.send(input);
+      });
+    }
+
+    void connect().catch(() => { if (active) setState("Indisponible"); });
+    return () => {
+      active = false;
+      socket?.close();
+      term?.dispose();
+    };
+  }, [lease]);
+
+  return (
+    <>
+      <p role="status" className={styles.hint}>{state}</p>
+      <div className={styles.terminal} ref={display} aria-label="Terminal Ubuntu interactif" />
+    </>
+  );
+}
+
+function SyntheticDashboard() {
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const sample = samples[index];
+  const last = samples.length - 1;
+
+  useEffect(() => {
+    if (!playing) return;
+    if (index >= last) {
+      setPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setIndex(index + 1), 900);
+    return () => window.clearTimeout(timer);
+  }, [playing, index, last]);
+
+  return (
+    <section className={`${styles.panel} ${styles.dashboard}`} aria-labelledby="linux-virtual-dashboard">
+      <h3 id="linux-virtual-dashboard">Tableau de bord virtuel</h3>
+      <p className={styles.hint}>Mesures synthétiques de l’atelier, également disponibles dans <code>mesures.csv</code>.</p>
+      <div className={styles.gauges}>
+        <div><span>Vitesse</span><strong>{sample.speed}</strong><small>km/h</small></div>
+        <div><span>Compte-tours</span><strong>{sample.rpm}</strong><small>tr/min</small></div>
+      </div>
+      <div className={styles.transport}>
+        <button className="secondaryButton" type="button" onClick={() => {
+          if (!playing && index === last) setIndex(0);
+          setPlaying(!playing);
+        }}>{playing ? "Pause" : "Lire les mesures"}</button>
+        <label>Temps <output>{sample.time} s</output>
+          <input type="range" min={0} max={last} value={index} onChange={(event) => {
+            setPlaying(false);
+            setIndex(Number(event.target.value));
+          }} />
+        </label>
+      </div>
+    </section>
+  );
+}
+
+export default function LinuxLabWorkspace({ accountId }: { accountId: string | null }) {
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [lease, setLease] = useState<Lease | null>(null);
+  const [source, setSource] = useState("");
+  const [editorReady, setEditorReady] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<PythonResult | null>(null);
+  const key = `autosec-linux-lab-01:${accountId ?? "guest"}`;
+  const current = useRef<Lease | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function restore() {
+      const { available: ready } = await request<{ available: boolean }>("/status");
+      if (!active) return;
+      setAvailable(ready);
+      if (!ready) return;
+      const stored = window.sessionStorage.getItem(key);
+      if (!stored) return;
+      const previous = JSON.parse(stored) as Lease;
+      current.current = previous;
+      setLease(previous);
+      try {
+        const { source: saved } = await request<{ source: string }>(`/sessions/${previous.id}/python`, undefined, previous);
+        if (active && current.current === previous) {
+          setSource(saved);
+          setEditorReady(true);
+        }
+      } catch (cause) {
+        if (active && current.current === previous) {
+          if (cause instanceof LabRequestError && cause.status === 404) {
+            current.current = null;
+            setLease(null);
+            window.sessionStorage.removeItem(key);
+            setMessage("La session précédente a expiré.");
+          } else {
+            setError(cause instanceof Error ? cause.message : "L’éditeur Python est indisponible.");
+          }
+        }
+      }
+    }
+    void restore().catch(() => { if (active) setAvailable(false); });
+    return () => { active = false; };
+  }, [key]);
+
+  async function changeSession(action: "start" | "reset" | "end") {
+    const prompt = action === "end" ? "Fermer la session Ubuntu ?" : "Réinitialiser Ubuntu ?";
+    if (working || (action !== "start" && !window.confirm(`${prompt} Les fichiers temporaires de cette session seront supprimés.`))) return;
+    setWorking(true);
+    setError("");
+    setMessage("");
+    setResult(null);
+    try {
+      const previous = current.current;
+      if (previous) {
+        try {
+          await request(`/sessions/${previous.id}`, { method: "DELETE" }, previous);
+        } catch (cause) {
+          if (!(cause instanceof LabRequestError) || cause.status !== 404) throw cause;
+        }
+        window.sessionStorage.removeItem(key);
+        setLease(null);
+        current.current = null;
+      }
+      setEditorReady(false);
+      setSource("");
+      if (action === "end") {
+        setMessage("Session Ubuntu fermée.");
+        return;
+      }
+      setMessage("Préparation d’Ubuntu…");
+      const next = await request<Lease>("/sessions", { method: "POST" });
+      window.sessionStorage.setItem(key, JSON.stringify(next));
+      current.current = next;
+      setLease(next);
+      const { source: starter } = await request<{ source: string }>(`/sessions/${next.id}/python`, undefined, next);
+      setSource(starter);
+      setEditorReady(true);
+      setMessage("Session Ubuntu prête.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Le démarrage d’Ubuntu a échoué.");
+      setMessage("");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function useEditor(action: "read" | "save" | "run") {
+    if (!lease || working) return;
+    setWorking(true);
+    setError("");
+    setMessage("");
+    try {
+      const path = `/sessions/${lease.id}/python`;
+      if (action === "read") {
+        const { source: saved } = await request<{ source: string }>(path, undefined, lease);
+        setSource(saved);
+        setMessage("Fichier relu depuis Ubuntu.");
+      } else if (action === "save") {
+        await request(path, { method: "PUT", body: JSON.stringify({ source }) }, lease);
+        setMessage("atelier.py enregistré dans Ubuntu.");
+      } else {
+        setResult(await request<PythonResult>(`${path}/run`, { method: "POST", body: JSON.stringify({ source }) }, lease));
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "L’action Python a échoué.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <section className={styles.workspace} aria-labelledby="linux-lab-title">
+      <header className={styles.header}>
+        <div>
+          <h2 id="linux-lab-title">Atelier Linux</h2>
+          <p className={styles.hint}>Terminal Bash et fichiers Python dans une session Ubuntu isolée.</p>
+        </div>
+        <div className={styles.controls}>
+          <button className="primaryButton" disabled={!available || working} type="button" onClick={() => void changeSession(lease ? "reset" : "start")}>
+            {lease ? "Réinitialiser le Lab" : "Démarrer Ubuntu"}
+          </button>
+          {lease && <button className="secondaryButton" disabled={working} type="button" onClick={() => void changeSession("end")}>
+            Fermer la session
+          </button>}
+        </div>
+      </header>
+      {available === false && <p className="feedback error" role="status">Moteur Ubuntu local indisponible. Le tableau de bord et le scénario simulé restent accessibles.</p>}
+      {message && <p className={styles.status} role="status">{message}</p>}
+      {error && <p className="feedback error" role="alert">{error}</p>}
+      <div className={styles.panels}>
+        <section className={styles.panel} aria-labelledby="linux-editor-title">
+          <h3 id="linux-editor-title">Éditeur Python</h3>
+          <label className={styles.file} htmlFor="linux-editor">atelier.py</label>
+          <textarea id="linux-editor" className={styles.editor} value={source} disabled={!editorReady || working}
+            onChange={(event) => setSource(event.target.value)} spellCheck={false} maxLength={32768} />
+          <div className={styles.actions}>
+            <button className="primaryButton" disabled={!editorReady || working} onClick={() => void useEditor("run")} type="button">Exécuter</button>
+            <button className="secondaryButton" disabled={!editorReady || working} onClick={() => void useEditor("save")} type="button">Enregistrer</button>
+            <button className="secondaryButton" disabled={!editorReady || working} onClick={() => void useEditor("read")} type="button">Relire le fichier</button>
+          </div>
+          {result && <div role="status" className={styles.result}>
+            <strong>{result.timedOut ? "Durée maximale de 8 s atteinte" : `Code de sortie ${result.exitCode}`}</strong>
+            <pre>{result.output || "Aucune sortie."}{result.truncated ? "\nSortie tronquée." : ""}</pre>
+          </div>}
+        </section>
+        <section className={styles.panel} aria-labelledby="linux-terminal-title">
+          <h3 id="linux-terminal-title">Terminal Linux</h3>
+          <p className={styles.hint}><code>sudo apt update</code> actualise l’index APT local du Lab.</p>
+          {lease ? <LinuxTerminal key={lease.id} lease={lease} /> : <div className={styles.terminalEmpty}>Démarre Ubuntu pour ouvrir le terminal.</div>}
+        </section>
+        <SyntheticDashboard />
+      </div>
+    </section>
+  );
+}
