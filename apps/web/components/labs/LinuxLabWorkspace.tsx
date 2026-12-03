@@ -9,7 +9,7 @@ import styles from "./LinuxLabWorkspace.module.css";
 type Lease = { id: string; token: string };
 type PythonResult = { output: string; exitCode: number; timedOut: boolean; truncated: boolean };
 
-const api = "http://localhost:8000/api/v1/linux-lab";
+const api = "http://127.0.0.1:8000/api/v1/linux-lab";
 
 class LabRequestError extends Error {
   constructor(message: string, readonly status: number) {
