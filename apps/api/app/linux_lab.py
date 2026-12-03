@@ -46,7 +46,7 @@ class Runner:
     def configured(cls):
         cache = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "AutoSecAcademy" / "linux"
         prepared = cache / "autosec-ubuntu-ready.vdi"
-        image = os.environ.get("AUTOSEC_LINUX_LAB_IMAGE", prepared if prepared.is_file() else cache / "ubuntu-24.04-server-cloudimg-amd64.vmdk")
+        image = os.environ.get("AUTOSEC_LINUX_LAB_IMAGE", prepared if prepared.is_file() else cache / "autosec-ubuntu-base.vdi")
         windows_vbox = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Oracle" / "VirtualBox" / "VBoxManage.exe"
         path = os.environ.get("AUTOSEC_LINUX_LAB_VBOX") or shutil.which("VBoxManage")
         if not path and os.name == "nt":
@@ -223,7 +223,8 @@ class Session:
             self.editor[1].close()
             self.editor = None
         if self.registered:
-            with suppress(RunnerUnavailable, TimeoutError):
+            configuration = await self.runner.vbox("showvminfo", self.name, "--machinereadable", timeout=15)
+            if 'VMState="running"' in configuration or 'VMState="paused"' in configuration:
                 await self.runner.vbox("controlvm", self.name, "poweroff", timeout=20)
             await self.runner.vbox("unregistervm", self.name, "--delete", timeout=35)
             self.registered = False
