@@ -38,9 +38,12 @@ class LinuxLabTest(TestCase):
             prepared.touch()
             executable = local / "VBoxManage"
             executable.touch()
-            with patch.dict(os.environ, {
-                "LOCALAPPDATA": str(local), "AUTOSEC_LINUX_LAB_VBOX": str(executable),
-            }, clear=True):
+            with (
+                patch.object(Path, "home", return_value=local),
+                patch.dict(os.environ, {
+                    "LOCALAPPDATA": str(local), "AUTOSEC_LINUX_LAB_VBOX": str(executable),
+                }, clear=True),
+            ):
                 self.assertEqual(Runner.configured().image, prepared)
                 self.assertIsNone(Runner.configured(2))
                 self.assertIsNone(Runner.configured(3))
