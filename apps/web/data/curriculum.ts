@@ -77,47 +77,47 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n1-ee-1",
-          "title": "Évolution des architectures E/E : Distribuée, Domaines et Zonale",
-          "content": "Un véhicule contemporain embarque entre 70 et 150 calculateurs électroniques (ECU — Electronic Control Units). Historiquement, l’architecture était purement distribuée : chaque nouvelle fonction ajoutait un boîtier dédié et son propre faisceau de câbles, entraînant un surpoids et une complexité critique.\n\nArchitecture par domaines (Domain-Based) :\nLes constructeurs ont regroupé les ECU par domaines fonctionnels isolés derrière une Passerelle Centrale (Central Gateway — CGW) :\n• Powertrain (GMP) : contrôle moteur (ECM), boîte de vitesses (TCM), gestion batterie haute tension (BMS).\n• Châssis & Sécurité active (ASIL-D) : freinage ABS/ESC, direction assistée électrique (EPS), airbags (SRS).\n• Carrosserie (Body / BCM) : éclairage, verrouillage centralisé, lève-vitres, climatisation.\n• ADAS & Conduite autonome : caméras, radars, LiDAR, fusion de capteurs.\n• Infotainment & Télématique (IVI / TCU) : écran multimédia, Bluetooth/Wi-Fi, modem cellulaire 4G/5G, GNSS.\n\nArchitecture Zonale (Software-Defined Vehicle) :\nLes plateformes récentes adoptent une topologie zonale reliée par un backbone Automotive Ethernet Gigabit (1000BASE-T1) : des calculateurs centraux haute performance (HPC) exécutent les logiciels métiers tandis que des contrôleurs de zone (Avant-Gauche, Avant-Droit, Arrière) agrègent physiquement les capteurs et actionneurs proches.",
+          "title": "Lire une architecture E/E · répartie, par domaines et zonale",
+          "content": "Une architecture électrique et électronique décrit la répartition des fonctions de commande, des calculateurs, de leurs entrées-sorties et de leurs réseaux. Le calculateur qui héberge une fonction, le composant qui raccorde le capteur et le consommateur de la donnée peuvent être différents. Pour lire la documentation, distingue donc le chemin du signal et le lieu d’exécution du logiciel.\n\nDans une architecture distribuée, les fonctions sont réparties entre plusieurs calculateurs. Dans une architecture par domaines, une partie des fonctions est regroupée par famille fonctionnelle. Dans une architecture zonale, le raccordement des entrées et sorties est organisé par proximité géographique. La présentation d’AUTOSAR décrit ces tendances. Un véhicule peut combiner plusieurs de ces modes d’organisation.\n\nPour évaluer une architecture zonale, trace l’itinéraire d’une information de sa source à ses consommateurs, puis marque les frontières de réseau, les dépendances d’alimentation et les points de décision. Un calculateur central peut exécuter des fonctions communes. Le placement des fonctions et le choix du réseau de liaison dépendent de la plateforme.\n\nEn revue de cybersécurité, pars des échanges nécessaires et identifie qui doit pouvoir apporter ou consommer l’information. Éprouve séparément le délai de bout en bout et le fonctionnement prévu lors de la perte d’un lien. Cette séparation permet de rattacher chaque conclusion aux preuves correspondantes.",
           "keyPoints": [
-            "L’architecture distribuée reliait directement les ECU ; l’architecture par domaines introduit une passerelle centrale (CGW).",
-            "Les domaines critiques (Powertrain, Châssis ASIL-D) doivent être isolés des interfaces connectées (IVI, TCU, OBD-II).",
-            "L’architecture zonale sépare la localisation physique du câblage (contrôleurs de zone) de l’exécution logicielle centralisée (HPC)."
+            "Un domaine est d’abord fonctionnel, une zone est géographique.",
+            "Les vues fonctionnelle, physique et cybersécurité se complètent.",
+            "La topologie seule ne prouve ni l’isolation ni les performances temporelles."
           ]
         },
         {
           "id": "n1-ee-2",
-          "title": "Anatomie interne d’un ECU : MCU, Transceiver, SBC et Mémoires",
-          "content": "Pour auditer ou tester un calculateur sur banc HIL/SIL, il est indispensable d’identifier ses composants matériels internes :\n\n  [Bus CAN_H/L] <---> [Transceiver CAN] <---TX/RX---> [Microcontrôleur (MCU)] <---> [Flash / EEPROM]\n                       (ex: TJA1042)                 (ARM Cortex-M/R, AURIX)         (Firmware, clés)\n\n• Microcontrôleur (MCU) : cœur de calcul temps réel (STM32 Cortex-M4/M7, NXP S32K, Infineon AURIX TC3xx) exécutant un RTOS (FreeRTOS, Zephyr, AUTOSAR OS) ou un firmware bare-metal.\n• Transceiver réseau (PHY) : convertit les signaux logiques asymétriques TX/RX (3,3 V ou 5 V) du MCU en signaux différentiels sur le bus physique (ex. NXP TJA1050 pour CAN, TJA1042 pour CAN-FD).\n• System Basis Chip (SBC) : circuit d’alimentation régulant le 12 V batterie vers 5 V / 3,3 V / 1,2 V et intégrant un Watchdog matériel (fenêtré ou temporel) qui réinitialise le MCU en cas de blocage logiciel.\n• Mémoires non volatiles : Flash interne/externe (code applicatif, bootloader) et EEPROM / DataFlash (kilométrage, code antidémarrage IMMO, codes défauts DTC, paramètres d’étalonnage).",
+          "title": "Anatomie d’un ECU · calcul, transceiver, alimentation et mémoire",
+          "content": "Le microcontrôleur exécute le logiciel de commande. Sur la chaîne de communication CAN, le contrôleur de protocole traite les trames et le transceiver fournit l’interface électrique avec le bus. Le TJA1042 illustre cette séparation. Sur le schéma fonctionnel de sa fiche technique, repère TXD et RXD côté logique, puis CANH et CANL côté bus.\n\nUn system basis chip peut regrouper l’alimentation et d’autres fonctions de support. La fiche du NXP UJA1169 documente par exemple une alimentation régulée et un transceiver CAN intégrés. Les fonctions, seuils et états disponibles doivent être confirmés sur la référence et la variante du composant étudié.\n\nLe microcontrôleur peut utiliser de la mémoire intégrée ou des composants externes. Le catalogue Microchip montre notamment des mémoires Flash NOR série utilisant SPI. L’interface de la mémoire décrit la manière dont elle communique. Pour savoir quelles données y sont stockées et avec quelles protections, il faut la documentation de conception de l’ECU.\n\nDans un plan de vérification, sépare les indices liés à l’alimentation, à la logique de commande et au réseau. Pour chaque hypothèse, cherche un point d’observation qui lui est propre. Vérifie enfin les références matérielles et la configuration avec lesquelles la mesure a été réalisée.",
           "keyPoints": [
-            "Le transceiver traduit les niveaux logiques TX/RX du MCU en signaux différentiels sur le bus physique.",
-            "Le Watchdog matériel du SBC surveille l’exécution temps réel et force un reset si le firmware dérive.",
-            "Les mémoires Flash et EEPROM stockent le bootloader, les tables d’étalonnage et les secrets cryptographiques."
+            "Le transceiver CAN relie l’interface logique au bus physique.",
+            "Le schéma du fabricant permet de distinguer les fonctions présentes sur un composant précis.",
+            "La fonction et la protection d’une donnée dépendent de l’architecture de mémoire de l’ECU."
           ]
         },
         {
           "id": "n1-ee-3",
-          "title": "Systèmes temps réel, Sûreté (ISO 26262) et HSM / SHE",
-          "content": "Dans un véhicule, la cybersécurité (ISO/SAE 21434) cohabite en permanence avec la sûreté de fonctionnement (ISO 26262 — ASIL A à D) : une contre-mesure de sécurité ne doit jamais bloquer un freinage d’urgence ni provoquer une latence hors contrainte temps réel.\n\nRacines de confiance matérielles :\n• SHE (Secure Hardware Extension) : spécification standardisée (HIS / AUTOSAR) ajoutant un coprocesseur AES-128 isolé, un stockage sécurisé de clés (jusqu’à 10-20 slots inaccessibles en lecture directe au CPU principal) et un générateur de nombres aléatoires (TRNG).\n• HSM (Hardware Security Module) : sous-système matériel complet doté de son propre cœur sécurisé (ex. ARM Cortex-M0+ dédié dans les MCU S32K / AURIX), accélérant AES, SHA-256, RSA et ECC (ECDSA) pour le Secure Boot et l’authentification SecOC.\n• Protection mémoire (MPU) : cloisonne les tâches critiques et empêche l’exécution de code depuis la RAM (exécution W^X).",
+          "title": "Sûreté, cybersécurité et services cryptographiques embarqués",
+          "content": "ISO 26262-3 situe l’analyse des dangers et l’évaluation des risques dans la phase de concept de la sûreté de fonctionnement. ISO/SAE 21434 traite l’ingénierie du risque cybersécurité au cours du cycle de vie. Dans une revue, rattache l’ASIL à l’analyse et à l’objectif de sûreté concernés. Un nom de domaine, comme le châssis, ne donne pas à lui seul une classification.\n\nUn service de sécurité peut ajouter du traitement sur le chemin d’un message ou changer le comportement en cas d’erreur. Établis d’abord les exigences applicables à ce chemin. Définis ensuite les cas nominaux et dégradés, la mesure de délai et les effets d’un rejet sur les fonctions concernées. Le budget temporel vient des exigences de la fonction étudiée.\n\nUn moteur matériel de sécurité peut fournir des services cryptographiques et de stockage de clés. NXP documente pour le S32K3 un Hardware Security Engine qui prend notamment en charge le stockage de clés et le démarrage sécurisé. Utilise cet exemple pour lire les capacités annoncées, puis vérifie dans la spécification de ton composant quelles fonctions le logiciel applicatif peut demander et sous quelles conditions.\n\nPour tester un mécanisme, formule une exigence observable et indique la preuve qui l’étaye. Par exemple, pour étudier une décision de démarrage, documente la configuration de confiance, le résultat attendu et l’événement mesuré. La présence d’un moteur matériel est un élément de conception à vérifier avec la politique effectivement déployée.",
           "keyPoints": [
-            "Le module SHE protège les clés AES-128 contre l’extraction logicielle même si le firmware principal est compromis.",
-            "Un HSM complet embarque un cœur isolé qui vérifie la signature cryptographique du firmware au démarrage (Secure Boot).",
-            "Toute défense embarquée doit respecter les budgets temps réel déterministes imposés par l’ISO 26262."
+            "Les objectifs de sûreté et les objectifs cybersécurité se tracent séparément.",
+            "Le budget temporel doit être établi pour la fonction et l’architecture étudiées.",
+            "Les capacités d’un moteur de sécurité se vérifient dans la documentation du composant."
           ]
         },
         {
           "id": "n1-ee-4",
-          "title": "Interfaces de débogage et surfaces d’attaque matérielles",
-          "content": "Lors de l’analyse d’un ECU récupéré sur banc d’essai, plusieurs interfaces physiques permettent d’observer ou d’extraire le système :\n\n• JTAG (IEEE 1149.1) et SWD (Serial Wire Debug) : ports de programmation et de débogage donnant un accès direct à la mémoire Flash, aux registres CPU et aux points d’arrêt. Sur un ECU de production, ces ports doivent être verrouillés (RDP Level 2 sur STM32 ou désactivation par fusibles eFuses).\n• UART / Console série : souvent laissé actif sur les cartes de développement ou les systèmes d’infotainment Linux/Android, donnant parfois accès à un shell U-Boot ou root.\n• Bus SPI / I2C internes : relient le MCU principal à une mémoire Flash externe ou à un module Wi-Fi/Bluetooth ; interceptables avec un analyseur logique pour extraire le firmware en clair.",
+          "title": "Débogage embarqué · politique d’accès et cycle de vie",
+          "content": "Arm décrit JTAG et SWD parmi les interfaces d’accès de CoreSight. Pour établir la surface de maintenance d’un ECU, commence par relever les interfaces déclarées par les documents techniques et distinguer leurs rôles. Une interface de débogage, une sortie de journalisation et une liaison de mémoire répondent à des besoins différents.\n\nLe risque d’un accès de débogage dépend des permissions réelles, de la configuration et de l’état du produit. Les capacités du module d’accès ne suffisent pas à déterminer ce qu’un utilisateur est autorisé à inspecter dans le système complet. Vérifie la référence, les fonctions documentées et la politique utilisée sur le produit.\n\nPour une revue de sécurité, tiens un tableau par interface et par état du cycle de vie. Indique la finalité, le rôle autorisé, les opérations attendues, les limitations et les preuves de vérification. Pour un appareil de production, examine aussi les besoins de maintenance approuvés et le processus de retour en service.\n\nConfronte ensuite les observations du banc à la politique, sur le matériel de référence autorisé. Si une preuve manque, qualifie le résultat comme indéterminé et demande une vérification ciblée. La conclusion doit décrire l’accès observé et son contexte.",
           "keyPoints": [
-            "Les ports JTAG/SWD non verrouillés permettent le dump complet de la mémoire Flash et l’injection de code.",
-            "Sur STM32, le niveau RDP Level 2 verrouille définitivement l’accès debug en production.",
-            "L’interception d’une puce Flash SPI externe permet d’extraire un firmware même lorsque le MCU interne est protégé."
+            "Les possibilités de débogage dépendent de la référence, de la configuration et de l’état du produit.",
+            "Le passage du développement à la production se traduit par des exigences d’accès vérifiables.",
+            "Une revue documente les droits attendus, les écarts et les preuves."
           ]
         }
       ],
       "quiz": {
-        "passingScore": 70,
+        "passingScore": 90,
         "questions": [
           {
             "id": "n1-ee-q1",
@@ -136,40 +136,40 @@ export const curriculum: CurriculumLevel[] = [
             "question": "Quel est le rôle principal d’un module HSM (Hardware Security Module) intégré dans un microcontrôleur automobile ?",
             "options": [
               "Augmenter la fréquence d’horloge du bus LIN",
-              "Isoler les clés cryptographiques et exécuter le Secure Boot / SecOC indépendamment du CPU principal",
+              "Prendre en charge la protection des clés et des services cryptographiques embarqués",
               "Remplacer les résistances de terminaison de 120 Ω",
               "Convertir les trames Ethernet en signaux analogiques"
             ],
             "correctOption": 1,
-            "explanation": "Le HSM est un îlot matériel sécurisé qui protège les clés privées et accélère les primitives cryptographiques sans exposer les secrets au logiciel applicatif."
+            "explanation": "Un moteur de sécurité peut fournir le stockage de clés et des services cryptographiques. Les fonctions et les permissions précises dépendent du composant et de sa configuration."
           },
           {
             "id": "n1-ee-q3",
             "question": "Dans une architecture E/E zonale, comment sont organisés les calculateurs ?",
             "options": [
               "Un boîtier indépendant est dédié à chaque capteur individuel",
-              "Des contrôleurs de zone agrègent les capteurs/actionneurs locaux et communiquent avec des calculateurs centraux (HPC) via Ethernet",
+              "Les entrées et sorties sont regroupées selon leur localisation physique",
               "Toutes les communications passent exclusivement par la prise OBD-II",
               "Les bus critiques sont reliés directement au module Bluetooth sans passerelle"
             ],
             "correctOption": 1,
-            "explanation": "L’architecture zonale réduit le câblage en regroupant les E/S par zone géographique tout en centralisant l’intelligence logicielle sur des HPC."
+            "explanation": "La zone est un regroupement géographique. Le placement du logiciel et la liaison entre les calculateurs sont des choix de conception."
           },
           {
             "id": "n1-ee-q4",
-            "question": "Pourquoi un port JTAG ou SWD laissé ouvert sur un ECU de production représente-t-il une vulnérabilité critique ?",
+            "question": "Quel risque faut-il évaluer lorsqu’une interface JTAG ou SWD est disponible sur un ECU de production ?",
             "options": [
               "Il augmente la consommation électrique du véhicule à l’arrêt",
-              "Il permet de lire la mémoire Flash, d’extraire les clés et de modifier le firmware directement",
+              "Des opérations internes de maintenance ou de débogage pourraient être accessibles au-delà des droits prévus",
               "Il désactive automatiquement le bus CAN-FD",
               "Il empêche le diagnostic OBD-II légal"
             ],
             "correctOption": 1,
-            "explanation": "Un accès JTAG/SWD non protégé offre un contrôle total sur le processeur et la mémoire interne de l’ECU."
+            "explanation": "Le risque dépend des droits effectifs, de la configuration et de l’état du produit. La politique de production doit être vérifiée pour la référence étudiée."
           },
           {
             "id": "n1-ee-q5",
-            "question": "Quelle interface interne relie fréquemment un MCU à une mémoire Flash externe pouvant être lue avec un analyseur logique ?",
+            "question": "Quelle interface peut relier un MCU à une mémoire Flash NOR série externe ?",
             "options": [
               "Le bus SPI",
               "La prise HDMI",
@@ -177,7 +177,7 @@ export const curriculum: CurriculumLevel[] = [
               "Le signal PWM"
             ],
             "correctOption": 0,
-            "explanation": "Les mémoires Flash externes utilisent couramment le bus SPI (MOSI, MISO, CLK, CS), facilement analysable sur banc matériel."
+            "explanation": "Des familles de mémoires Flash NOR série utilisent SPI ou Quad SPI. La fiche de la référence choisie indique les interfaces réellement prises en charge."
           }
         ]
       }
@@ -205,37 +205,37 @@ export const curriculum: CurriculumLevel[] = [
         },
         {
           "id": "n1-can-2",
-          "title": "Structure bit-à-bit d’une trame CAN 2.0A / 2.0B et Bit-Stuffing",
-          "content": "Une trame de données CAN 2.0 transporte au maximum 8 octets (64 bits) de charge utile et ne contient ni adresse source ni adresse destination : chaque message est identifié par son Arbitration ID (11 bits en CAN 2.0A Standard, 29 bits en CAN 2.0B Étendu).\n\nDécomposition d’une trame Standard (ISO 11898-1) :\n1. SOF (Start of Frame — 1 bit dominant 0) : synchronise toutes les horloges des ECU sur le bus.\n2. Arbitration Field (12 bits) : Identifiant 11 bits (ID) + bit RTR (0 = Data Frame, 1 = Remote Frame).\n3. Control Field (6 bits) : bits IDE (0 = 11 bits), r0 (réservé) et DLC (Data Length Code sur 4 bits, valeurs 0 à 8).\n4. Data Field (0 à 64 bits) : octets utiles (ex. régime moteur, vitesse véhicule, angle volant).\n5. CRC Field (16 bits) : somme de contrôle CRC-15 suivie d’un délimiteur récessif.\n6. ACK Field (2 bits) : l’émetteur envoie un bit récessif ; tout récepteur valide force un bit dominant (ACK slot) pour confirmer la réception.\n7. EOF (End of Frame — 7 bits récessifs) + IFS (Interframe Space — 3 bits).\n\nBit-Stuffing :\nPour garantir suffisamment de fronts de resynchronisation d’horloge, l’émetteur insère automatiquement un bit de polarité opposée après 5 bits consécutifs identiques (du SOF jusqu’au CRC).",
+          "title": "Anatomie d’une trame CAN classique · du SOF à l’EOF",
+          "content": "Suis la transmission du point de vue du contrôleur émetteur, puis de celui des contrôleurs récepteurs. Le schéma montre une trame de données CAN classique au format de base. Clique sur les champs dans l’ordre et explique l’action que chacun déclenche ou rend possible.\n\nDistingue trois niveaux de lecture. Sur le bus, on observe des états dominants et récessifs ainsi que des bits de bourrage. Dans la trame logique, le contrôleur interprète les champs du protocole. Dans l’application, les octets de données prennent un sens grâce à une description des messages, par exemple un DBC. Une capture logicielle de l’identifiant et des octets ne montre pas nécessairement le CRC, l’ACK ou la forme d’onde.",
           "keyPoints": [
-            "Le bus CAN fonctionne en diffusion (broadcast) sans authentification native de l’émetteur.",
-            "CAN 2.0A utilise un identifiant sur 11 bits (0x000 à 0x7FF) ; CAN 2.0B utilise 29 bits.",
-            "Le bit ACK dominant prouve qu’au moins un autre nœud du bus a reçu la trame sans erreur de CRC."
+            "Pour le format de base, l’identifiant compte 11 bits et une trame de données classique transporte jusqu’à 8 octets.",
+            "Le CRC et l’ACK renseignent sur la réception au niveau liaison. Le DBC sert à interpréter le signal applicatif.",
+            "Le schéma donne les champs logiques. Le nombre de bits sur le bus dépend aussi du bourrage."
           ]
         },
         {
           "id": "n1-can-3",
-          "title": "Arbitrage non destructif CSMA/CR & Surface d’attaque DoS",
-          "content": "Lorsque deux calculateurs commencent à émettre simultanément après un temps mort (bus idle), le protocole CSMA/CR (Carrier Sense Multiple Access / Collision Resolution) résout la collision bit par bit sans perte de temps ni destruction de la trame prioritaire.\n\nMécanisme d’arbitrage :\nChaque nœud écoute le bus pendant qu’il émet son ID (du bit de poids fort MSB au bit de poids faible LSB). Dès qu’un ECU émet un bit récessif (1) mais lit un bit dominant (0) imposé par un autre nœud, il perd immédiatement l’arbitrage, cesse d’émettre et passe en mode écoute.\nConséquence : plus la valeur numérique de l’ID est faible, plus la trame est prioritaire (ex. 0x010 Airbag gagne toujours face à 0x244 Compteur vitesse).\n\nImpact Cybersécurité :\nUn attaquant capable d’injecter en boucle l’identifiant 0x000 monopolise l’arbitrage en permanence et provoque un déni de service total (DoS) sur l’ensemble des calculateurs légitimes du bus.",
+          "title": "Arbitrage CAN et délais d’accès au bus",
+          "content": "Le CAN permet à plusieurs nœuds de demander le même support de communication. Lorsque deux émetteurs commencent ensemble, leurs contrôleurs observent le niveau du bus à chaque bit d’arbitrage. Si un contrôleur envoie un état récessif et observe un état dominant, il abandonne la compétition et devient récepteur. La trame gagnante continue sur le bus.\n\nPour comparer deux trames de données de base à identifiants distincts, compare les identifiants du bit de poids fort au bit de poids faible. Le premier bit différent détermine l’issue. Un identifiant numériquement inférieur a priorité dans cette comparaison. Le résultat dépend du format des trames et la priorité ne permet pas d’interrompre une trame déjà en cours.\n\nEn validation, sépare la priorité d’arbitrage, le temps d’attente avant émission et la périodicité observée. L’horodatage d’une trame reçue ne donne pas à lui seul le moment où le logiciel émetteur a demandé son envoi. Pour mesurer ces grandeurs, relève le point de mesure, la source d’horodatage et les conditions de trafic.",
           "keyPoints": [
-            "Plus l’identifiant CAN est petit (proche de 0x000), plus la trame est prioritaire lors de l’arbitrage.",
-            "Le nœud gagnant ne subit aucune interruption ni retard lors d’une collision.",
-            "L’inondation du bus avec des trames 0x000 bloque tous les autres ECU (attaque DoS par arbitrage)."
+            "Le perdant cesse d’émettre pendant l’arbitrage. La trame gagnante poursuit sa transmission.",
+            "La comparaison par valeur numérique est présentée ici pour deux trames de données de base.",
+            "Un intervalle anormal entre réceptions appelle une analyse des conditions de mesure avant toute attribution."
           ]
         },
         {
           "id": "n1-can-4",
-          "title": "Gestion des fautes (TEC / REC), Bus-Off et protocole CAN-FD",
-          "content": "Pour éviter qu’un ECU défaillant ne paralyse le réseau, chaque contrôleur CAN maintient deux compteurs internes d’erreurs : TEC (Transmit Error Counter) et REC (Receive Error Counter).\n\nMachine d’états de confinement des fautes :\n• Error Active (TEC < 128 et REC < 128) : état normal ; le nœud signale une erreur par un Error Flag actif (6 bits dominants).\n• Error Passive (TEC ≥ 128 ou REC ≥ 128) : le nœud est suspect ; il ne peut émettre qu’un Error Flag passif (6 bits récessifs) et attend un délai supplémentaire avant de réémettre.\n• Bus-Off (TEC > 255) : le contrôleur se déconnecte électriquement du bus. Des attaques ciblées (injection de bits dominants pendant l’émission d’un ECU victime) permettent de pousser artificiellement son TEC au-delà de 255 pour l’isoler du réseau.\n\nApports du CAN-FD (Flexible Data-Rate — ISO 11898-1:2015) :\n• Charge utile étendue de 8 octets jusqu’à 64 octets (indispensable pour transporter un MAC cryptographique SecOC ou des mises à jour firmware).\n• Bit FDF (FD Format) = 1 pour signaler une trame FD.\n• Bit BRS (Bit Rate Switch) = 1 pour basculer vers un débit élevé (2 à 8 Mbit/s) uniquement pendant la phase Data + CRC, tout en conservant 500 kbit/s pendant l’arbitrage.",
+          "title": "Confinement des erreurs, CAN FD et décodage DBC",
+          "content": "Un contrôleur CAN suit ses erreurs d’émission et de réception avec les compteurs TEC et REC. Un nœud devient Error Passive si l’un atteint 128. En CAN classique, un nœud devient Bus-Off si son TEC atteint 256. En Bus-Off, il cesse de participer au trafic. L’analyse d’un incident commence par relever l’état du contrôleur et les conditions de capture.\n\nLe CAN FD distingue le débit nominal et le débit de la phase de données. BRS commande le changement éventuel. Commence par manipuler le DLC et BRS dans le premier exercice. Ensuite, passe du champ de données à un signal métier en utilisant le DBC et une trame d’entraînement du TP CAN.",
           "keyPoints": [
-            "Un calculateur bascule en état Bus-Off (déconnexion du bus) dès que son compteur TEC dépasse 255.",
-            "L’attaque Bus-Off consiste à provoquer des erreurs répétées sur les trames d’un ECU cible pour le mettre hors ligne.",
-            "CAN-FD augmente la charge utile à 64 octets et accélère le débit de données grâce au bit BRS."
+            "Le compteur TEC renseigne sur les erreurs d’émission, le compteur REC sur celles de réception.",
+            "En CAN FD, les codes DLC de 9 à 15 correspondent aux longueurs 12, 16, 20, 24, 32, 48 et 64 octets.",
+            "Pour un signal signé, interprète le mot brut avant d’appliquer le facteur et l’offset."
           ]
         }
       ],
       "quiz": {
-        "passingScore": 70,
+        "passingScore": 90,
         "questions": [
           {
             "id": "n1-can-q1",
@@ -323,49 +323,49 @@ export const curriculum: CurriculumLevel[] = [
         },
         {
           "id": "n1-diag-2",
-          "title": "Protocole de transport ISO-TP (ISO 15765-2) : Single & Multi-Frame",
-          "content": "Une trame CAN classique est limitée à 8 octets, alors que le diagnostic UDS nécessite d’échanger des blocs de plusieurs kilo-octets (lecture de numéro de série VIN sur 17 octets, certificats cryptographiques ou téléchargement de firmware). La couche de transport ISO-TP (ISO 15765-2) segmente et réassemble ces messages grâce au premier octet (PCI — Protocol Control Information) :\n\n• 0x0 (Single Frame — SF) : message tenant dans une seule trame (≤ 7 octets utiles). Exemple : 02 10 03 → longueur 2 octets, service 0x10 0x03.\n• 0x1 (First Frame — FF) : premier segment d’un message long, indique la taille totale sur 12 bits (jusqu’à 4095 octets). Exemple : 10 14 62 F1 90 57 44 42 → message de 20 octets (0x014).\n• 0x3 (Flow Control — FC) : envoyé par le récepteur pour autoriser la suite (30 00 0A → Continue To Send, BlockSize = 0, STmin = 10 ms).\n• 0x2 (Consecutive Frame — CF) : segments suivants numérotés de 0x21 à 0x2F en boucle.",
+          "title": "ISO-TP · Lire et réassembler un échange CAN",
+          "content": "ISO-TP transporte un message de diagnostic sur CAN. Dans le cas simple du CAN classique avec adressage normal, une Single Frame transporte jusqu’à sept octets de données ISO-TP dans une trame de huit octets. Au-delà, un First Frame annonce la longueur, des Consecutive Frames portent la suite, et le récepteur utilise un Flow Control pour encadrer l’émission.\n\nCommence par identifier les directions. Lis le type de chaque trame, puis valide la longueur annoncée et la continuité des segments de la réponse. Les octets de contrôle et de Flow Control ne font pas partie du message UDS. Dans la capture guidée, suis ensuite le premier échange du début à la fin.",
           "keyPoints": [
-            "ISO-TP permet de transporter jusqu’à 4095 octets (et plus en CAN-FD) au-dessus d’un bus limité à 8 octets par trame.",
-            "Le premier nibble du PCI distingue Single Frame (0), First Frame (1), Consecutive Frame (2) et Flow Control (3).",
-            "Les outils isotpsend et isotprecv de can-utils automatisent la segmentation ISO-TP sous Linux."
+            "Le transport ISO-TP sépare longueur, séquence et charge utile.",
+            "Le Flow Control vient du destinataire du message segmenté.",
+            "Une capture interrompue laisse le verdict applicatif indéterminé."
           ]
         },
         {
           "id": "n1-diag-3",
-          "title": "Diagnostic avancé UDS (ISO 14229-1), SecurityAccess (0x27) et NRC (0x7F)",
-          "content": "Unified Diagnostic Services (UDS — ISO 14229-1) est le protocole standardisé utilisé en atelier et en usine pour reconfigurer, tester ou flasher un calculateur. Par convention, une réponse positive ajoute +0x40 à l’identifiant du service demandé (ex. requête 0x10 → réponse 0x50).\n\nServices UDS majeurs et enjeux sécurité :\n• 0x10 DiagnosticSessionControl : bascule entre Default Session (0x01), Programming Session (0x02 — mode bootloader/flash) et Extended Diagnostic Session (0x03).\n• 0x11 ECUReset : force le redémarrage matériel (0x01 HardReset) ou logiciel (0x03 SoftReset) du calculateur.\n• 0x22 / 0x2E Read / WriteDataByIdentifier : lit ou écrit une variable identifiée par un DID sur 2 octets (ex. 0xF190 = VIN, 0xF187 = référence pièce).\n• 0x31 RoutineControl : déclenche des routines internes (effacement mémoire Flash, test d’actionneurs).\n• 0x27 SecurityAccess : mécanisme challenge-response protégeant les fonctions sensibles :\n   1. L’outil demande une graine aléatoire : 02 27 01 → l’ECU répond 06 67 01 AA BB CC DD.\n   2. L’outil calcule la clé via un algorithme secret et l’envoie : 06 27 02 11 22 33 44 → réponse positive 02 67 02.\n   Failles fréquentes : graine constante (0x00000000), PRNG prévisible ou absence de temporisation après échecs.\n• 0x34 / 0x36 / 0x37 RequestDownload / TransferData / RequestTransferExit : séquence complète de téléversement d’un firmware.\n\nRéponses négatives NRC (0x7F <ServiceID> <NRC>) :\n• 0x11 : ServiceNotSupported | 0x12 : SubFunctionNotSupported\n• 0x22 : ConditionsNotCorrect (ex. véhicule en mouvement, vitesse > 0 km/h)\n• 0x33 : SecurityAccessDenied (authentification 0x27 requise)\n• 0x35 : InvalidKey | 0x36 : ExceededNumberOfAttempts | 0x37 : RequiredTimeDelayNotExpired",
+          "title": "UDS · Lire un service, une réponse et son code de raison",
+          "content": "UDS travaille au niveau applicatif. Lorsque la réponse ISO-TP est complète, lis le SID avant d’interpréter les autres octets. Pour ReadDataByIdentifier, le SID de requête est 0x22 et celui de réponse positive est 0x62. Le DID désigne l’enregistrement demandé. La signification des octets de valeur dépend de sa définition.\n\nUne réponse négative UDS commence par 0x7F. L’octet suivant rappelle le SID de la requête et le troisième est le NRC, ou code de raison. Pour ReadDataByIdentifier, AUTOSAR donne notamment le code 0x31, Request Out Of Range, dans certains cas où aucun des DID demandés n’est lisible selon la configuration. Ce code ne suffit pas à retrouver à lui seul la cause exacte.\n\nDans un compte rendu, cite le message reconstitué et le niveau auquel tu conclus. Signale séparément un transport incomplet, une erreur de séquence et une réponse négative observée.",
           "keyPoints": [
-            "Une réponse UDS positive ajoute +0x40 au code du service (0x27 → 0x67) ; une erreur renvoie 0x7F suivi du code NRC.",
-            "Le service 0x27 SecurityAccess repose sur un échange Seed/Key : une graine statique ou prévisible permet de contourner l’authentification.",
-            "Le flashage complet d’un ECU combine les sessions 0x10 02, le déverrouillage 0x27, l’effacement 0x31 et le transfert 0x34/0x36/0x37."
+            "Le SID identifie le service, le DID identifie l’enregistrement demandé.",
+            "0x7F introduit la réponse négative. Le NRC est un autre octet.",
+            "Un verdict UDS nécessite une réponse applicative reconstituée."
           ]
         },
         {
           "id": "n1-diag-4",
-          "title": "Diagnostic sur IP : DoIP (ISO 13400)",
-          "content": "Avec l’explosion de la taille des firmwares ADAS et Infotainment (plusieurs gigaoctets), le débit du bus CAN devient trop lent pour le flashage en usine ou en concession. Le protocole DoIP (Diagnostics over Internet Protocol — ISO 13400) transporte les requêtes UDS sur Ethernet / TCP-IP.\n\nFonctionnement de DoIP :\n1. Activation physique : l’outil applique une tension sur la broche d’activation Ethernet de la prise OBD-II pour réveiller le switch Ethernet de la passerelle.\n2. Découverte UDP (port 13400) : l’outil envoie un Vehicle Identification Request en broadcast UDP ; la passerelle répond avec son VIN, son adresse logique (Logical Address) et son EID.\n3. Session diagnostique TCP (port 13400) : l’outil ouvre une connexion TCP, envoie un Routing Activation Request (0x0005), puis encapsule directement des trames UDS (0x8001 Diagnostic Message) à 100 Mbit/s ou 1 Gbit/s.",
+          "title": "DoIP · Séparer en-tête, acquittement et résultat UDS",
+          "content": "DoIP transporte des messages de diagnostic sur IP. Le port enregistré pour la découverte est le 13400 sur UDP. Le port enregistré pour les données DoIP est le 13400 sur TCP. Le scénario du cours commence avec des octets déjà extraits d’un flux TCP établi.\n\nTCP fournit un flux d’octets ordonné. Un segment TCP peut n’apporter qu’une partie d’un message DoIP ou contenir les octets de plusieurs messages. Avant d’interpréter la charge utile, repère l’en-tête générique de huit octets et attends le nombre d’octets indiqué par sa longueur.\n\nDans un message de diagnostic, les adresses logiques DoIP précèdent le message UDS. Un acquittement DoIP se rapporte au transport du message. Un verdict sur le service de diagnostic demande d’observer la réponse UDS. Dans une capture interrompue, distingue le résultat établi du résultat qui reste indéterminé.",
           "keyPoints": [
-            "DoIP encapsule les messages UDS (ISO 14229) au-dessus d’UDP (découverte) et TCP (session diagnostique) sur le port 13400.",
-            "Il permet de reprogrammer des calculateurs complexes beaucoup plus rapidement que via ISO-TP sur CAN.",
-            "L’absence de TLS ou d’authentification mutuelle sur certaines implémentations DoIP expose l’interface diagnostique aux attaques réseau."
+            "Un message DoIP commence par une version, son complément, un type et une longueur de charge.",
+            "La longueur porte sur les octets qui suivent l’en-tête générique.",
+            "Une confirmation au niveau DoIP et une réponse UDS relèvent de couches différentes."
           ]
         }
       ],
       "quiz": {
-        "passingScore": 70,
+        "passingScore": 90,
         "questions": [
           {
             "id": "n1-diag-q1",
-            "question": "Que signifie la trame diagnostique reçue : 7E8#037F2735 ?",
+            "question": "Comment interpréter le message UDS complet 7F 22 31 ?",
             "options": [
-              "Réponse positive au service SecurityAccess avec la clé 0x35",
-              "Réponse négative (0x7F) au service SecurityAccess (0x27) indiquant une clé invalide (NRC 0x35 InvalidKey)",
-              "Demande de redémarrage matériel de l’ECU",
-              "Lecture réussie du numéro de série VIN"
+              "Réponse positive au service 0x22",
+              "Réponse négative au service 0x22 avec le NRC 0x31 (Request Out Of Range)",
+              "Premier segment ISO-TP d’un message de 31 octets",
+              "Réponse négative au service 0x31 avec le NRC 0x22"
             ],
             "correctOption": 1,
-            "explanation": "0x7F annonce une réponse négative, 0x27 rappelle le service SecurityAccess et 0x35 correspond au code NRC InvalidKey."
+            "explanation": "0x7F introduit la réponse négative, 0x22 rappelle le service demandé et 0x31 est le NRC Request Out Of Range."
           },
           {
             "id": "n1-diag-q2",
@@ -405,15 +405,15 @@ export const curriculum: CurriculumLevel[] = [
           },
           {
             "id": "n1-diag-q5",
-            "question": "Quel service UDS permet de demander une graine (Seed) puis d’envoyer une clé (Key) pour déverrouiller les opérations privilégiées d’un ECU ?",
+            "question": "Quel champ désigne l’enregistrement demandé par ReadDataByIdentifier ?",
             "options": [
-              "0x10 DiagnosticSessionControl",
-              "0x22 ReadDataByIdentifier",
-              "0x27 SecurityAccess",
-              "0x3E TesterPresent"
+              "Le SID",
+              "Le compteur de séquence ISO-TP",
+              "Le DID",
+              "Le NRC"
             ],
             "correctOption": 2,
-            "explanation": "Le service 0x27 (SecurityAccess) implémente le mécanisme challenge-response Seed/Key."
+            "explanation": "Le SID indique le service ReadDataByIdentifier. Le DID identifie l’enregistrement que le client veut lire."
           }
         ]
       }
@@ -431,32 +431,32 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n1-bus-1",
-          "title": "Bus LIN (ISO 17987) : architecture Maître/Esclave et structure de trame",
-          "content": "Le bus LIN (Local Interconnect Network — ISO 17987) est un bus série monofilaire économique (jusqu’à 20 kbit/s, niveaux 0 V / 12 V) utilisé pour les sous-réseaux de carrosserie et de confort (rétroviseurs, capteurs de pluie, lève-vitres, commandes au volant, modules de sièges).\n\nArchitecture déterministe Maître / Esclaves :\nUn nœud Maître (souvent le BCM relié par ailleurs au bus CAN) pilote l’ordonnancement temporel (Schedule Table) et interroge jusqu’à 15 nœuds Esclaves.\n\nStructure d’une trame LIN :\n1. Header (émis uniquement par le Maître) :\n   • Sync Break (au moins 13 bits dominants) + Sync Delimiter.\n   • Sync Field (octet 0x55 = 0b01010101) permettant aux esclaves peu coûteux (sans quartz) de calibrer leur horloge.\n   • PID (Protected Identifier — 8 bits) : 6 bits d’identifiant (0 à 63) + 2 bits de parité P0 et P1.\n2. Response (émise par l’Esclave désigné ou par le Maître) : 1 à 8 octets de données + 1 octet Checksum (classique sur les données ou amélioré incluant le PID).\n\nSurface d’attaque :\nLIN ne dispose d’aucun chiffrement ni authentification. Un dispositif connecté sur le fil LIN d’un rétroviseur ou d’un capteur extérieur peut injecter des réponses forgées ou usurper le maître.",
+          "title": "LIN · Lire une trame et suivre son calendrier",
+          "content": "LIN est un bus série monofilaire à planification centralisée. Le coordinateur choisit quand ouvrir un créneau et transmet l’en-tête. Pour les trames inconditionnelles illustrées ici, la configuration désigne un éditeur pour chaque réponse. Cet éditeur peut être un autre nœud ou le coordinateur lui-même.\n\nObserve le Break, la synchronisation 0x55 puis l’identifiant protégé, ou PID. Dans la réponse, les données et le checksum sont transmis par l’éditeur. La longueur et le modèle de checksum dépendent de la configuration de la trame. Le checksum renforcé utilise notamment le PID dans son calcul.\n\nPour analyser une trace, compare le créneau prévu à ce qui est visible au point de mesure. Un en-tête observé sans réponse est un constat différent d’un créneau sans en-tête visible. Une trace seule ne permet pas d’attribuer la cause à un composant.",
           "keyPoints": [
-            "LIN est un bus monofilaire 12 V (≤ 20 kbit/s) piloté par une table d’ordonnancement d’un nœud Maître.",
-            "L’octet de synchronisation vaut toujours 0x55 et le PID encode l’ID sur 6 bits protégé par 2 bits de parité P0/P1.",
-            "Les nœuds LIN situés à l’extérieur de l’habitacle (rétroviseurs, capteurs pare-chocs) constituent un point d’accès physique au BCM."
+            "Le coordinateur envoie les en-têtes selon le calendrier actif.",
+            "L’identifiant protégé contient six bits d’identifiant et deux bits de parité.",
+            "L’éditeur de la réponse et son format sont définis dans la configuration de la trame."
           ]
         },
         {
           "id": "n1-bus-2",
-          "title": "Bus FlexRay : déterminisme TDMA et redondance double canal",
-          "content": "Développé pour les systèmes critiques à haute cadence (suspension active, direction steer-by-wire, freinage électromécanique, châssis haut de gamme), FlexRay offre un débit de 10 Mbit/s par canal sur deux canaux indépendants (Channel A et Channel B) pour la tolérance aux pannes.\n\nCycle de communication TDMA (Time Division Multiple Access) :\nContrairement au CAN événementiel, FlexRay découpe le temps en cycles périodiques fixes divisés en :\n• Segment Statique (TDMA) : chaque ECU dispose d’un créneau temporel (Slot) strictement réservé, garantissant une latence maximale bornée et zéro collision.\n• Segment Dynamique (FTDMA) : permet l’envoi de trames événementielles selon une priorité par minislots.\n• Symbol Window et Network Idle Time (NIT) : synchronisation globale des horloges distribuées.",
+          "title": "FlexRay · Lire le cycle, les créneaux et les canaux A/B",
+          "content": "FlexRay organise les transmissions dans un calendrier cyclique. Le segment statique et le Network Idle Time (NIT) sont obligatoires. Le segment dynamique et la fenêtre de symboles sont facultatifs. Les durées dépendent de la configuration du réseau.\n\nDans le segment statique, le TDMA attribue des créneaux de durée fixe. Pour une allocation valide, les émetteurs utilisent les créneaux, canaux et cycles qui leur sont assignés. Une trame peut être planifiée à chaque cycle ou selon une répétition. Dans le segment dynamique, les occasions de transmission s’appuient sur des minislots. Une émission peut occuper plusieurs minislots, ce qui décale les occasions suivantes à l’intérieur du segment.\n\nPour comparer une trace au calendrier, relève le numéro de cycle, le créneau, le canal et la répétition attendue. Selon sa configuration, une trame peut être prévue sur A, sur B ou sur les deux canaux. Si une observation manque, précise le canal et le créneau, puis vérifie le périmètre de mesure avant d’attribuer une cause.",
           "keyPoints": [
-            "FlexRay atteint 10 Mbit/s sur deux canaux redondants (A et B) pour les applications critiques ASIL-D.",
-            "Le segment statique TDMA garantit un déterminisme temporel absolu sans arbitrage par collision.",
-            "La modification ou l’injection sur un bus FlexRay exige une synchronisation précise avec l’horloge globale du cycle."
+            "Les créneaux TDMA du segment statique ont une durée fixe.",
+            "Le segment dynamique et la fenêtre de symboles sont facultatifs. Le NIT termine le cycle.",
+            "La présence attendue se vérifie par cycle, créneau et canal."
           ]
         },
         {
           "id": "n1-bus-3",
-          "title": "Automotive Ethernet (100BASE-T1 / 1000BASE-T1) et VLAN",
-          "content": "L’Ethernet informatique standard (100BASE-TX) nécessite 2 ou 4 paires torsadées blindées trop lourdes et coûteuses pour l’automobile. L’IEEE a normalisé l’Automotive Ethernet :\n• 100BASE-T1 (IEEE 802.3bw / BroadR-Reach) : 100 Mbit/s en full-duplex sur une seule paire torsadée non blindée (UTP) grâce à une annulation d’écho et un codage PAM3.\n• 1000BASE-T1 (IEEE 802.3bp) et Multi-Gig (2.5G/5G/10GBASE-T1) : backbone central pour caméras haute définition, LiDAR et calculateurs centraux.\n\nSécurité réseau Ethernet embarqué :\n• Switchs managés embarqués : segmentation par VLAN (IEEE 802.1Q) séparant les flux Infotainment, ADAS et Diagnostic DoIP.\n• TSN (Time-Sensitive Networking — IEEE 802.1AS/Qbv) : synchronisation temporelle sub-microseconde et ordonnancement déterministe sur Ethernet.\n• MACsec (IEEE 802.1AE) : chiffrement et authentification trame par trame au niveau couche 2 entre switchs et ECU.",
+          "title": "Ethernet automobile · Lire une trame et vérifier son VLAN",
+          "content": "Sépare la couche physique du format de trame. Les PHY 100BASE-T1 et 1000BASE-T1 utilisent une seule paire. Ils assurent la liaison physique. Les champs MAC de destination, MAC de source et EtherType se lisent au niveau liaison. Le type de PHY doit être vérifié dans la configuration ou la documentation du matériel.\n\nSur une trame étiquetée, 802.1Q ajoute un tag entre la MAC source et l’EtherType de la charge utile. Le VID indique le VLAN porté par ce tag. Le champ PCP porte une information de priorité. Dans ce cours, on lit l’adresse de destination, l’adresse source, le tag et l’EtherType avant de descendre vers le paquet IPv4 et le datagramme UDP.\n\nPour vérifier la segmentation, associe chaque flux au VLAN attendu au point de mesure. Un tag vu avec un VID différent est un écart par rapport au plan. Un tag absent est un constat sur la capture. Selon le chemin et l’interface de capture, l’étiquette peut ne pas être visible.\n\nMACsec (IEEE 802.1AE) répond à un autre besoin. Il protège les communications au niveau MAC, avec contrôle d’intégrité et, si configurée, confidentialité. Le tag VLAN décrit la segmentation. Sa présence ne démontre pas que la liaison est protégée par MACsec.",
           "keyPoints": [
-            "100BASE-T1 transmet 100 Mbit/s full-duplex sur une seule paire torsadée non blindée.",
-            "Les switchs Ethernet automobiles utilisent des VLAN (802.1Q) et MACsec (802.1AE) pour isoler et authentifier les flux.",
-            "Le protocole TSN apporte le déterminisme temps réel nécessaire aux systèmes ADAS sur Ethernet."
+            "100BASE-T1 et 1000BASE-T1 décrivent des couches physiques sur une paire.",
+            "L’EtherType décrit la charge utile. Le VID est un champ du tag VLAN.",
+            "Compare le VLAN attendu et le tag observé en tenant compte du point de capture."
           ]
         },
         {
@@ -471,7 +471,7 @@ export const curriculum: CurriculumLevel[] = [
         }
       ],
       "quiz": {
-        "passingScore": 70,
+        "passingScore": 90,
         "questions": [
           {
             "id": "n1-bus-q1",
@@ -550,107 +550,107 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n1-gw-1",
-          "title": "Rôle de la Passerelle Centrale (Central Gateway — CGW) comme pare-feu embarqué",
-          "content": "Dans une architecture véhicule moderne, aucun bus critique (Powertrain, Châssis, ADAS) ne doit être relié directement aux interfaces exposées vers l’extérieur (prise OBD-II, unité télématique TCU, système d’infotainment IVI). La Passerelle Centrale (CGW) assure le routage sécurisé entre tous les réseaux hétérogènes :\n\n  [OBD-II] ──┐                                  ┌──> [CAN Powertrain (ECM, BMS)]\n  [TCU 5G] ──┼──> [ PASSERELLE CENTRALE (CGW) ] ┼──> [CAN Châssis (ABS, EPS)]\n  [IVI BT] ──┘      (Filtrage, Auth, IDS)       └──> [Ethernet ADAS / Zone]\n\nFonctions de sécurité de la CGW :\n• Isolation physique des contrôleurs : chaque branche réseau possède son propre contrôleur CAN/Ethernet isolé matériellement.\n• Routage sélectif par liste blanche (Allowlist) : seuls les identifiants CAN, VLAN ou services SOME/IP explicitement autorisés dans la matrice de communication peuvent traverser la passerelle.\n• Protection diagnostique (Diagnostic Firewall) : blocage des services UDS sensibles (0x27, 0x2E, 0x31, 0x34) provenant de l’IVI ou du TCU, et déverrouillage conditionnel côté OBD-II.",
+          "title": "Passerelles · Distinguer routage, segmentation et filtrage",
+          "content": "Une passerelle relie des segments et peut relayer des unités de données entre eux. Une route décrit où une donnée peut être acheminée. Une politique de filtrage précise quels échanges sont permis dans un contexte donné. Les deux décisions doivent être vérifiées pour la plateforme étudiée.\n\nCommence par la matrice de flux. Pour chaque échange, consigne le segment d’origine, le segment de destination, le service, le sens et le mode de fonctionnement. Justifie chaque autorisation. Dans le scénario de cette leçon, tout flux qui ne correspond à aucune autorisation est refusé.\n\nUne politique de passerelle doit être vérifiée au point où le flux franchit la frontière. Repère la décision attendue, la décision enregistrée et ce qui est effectivement visible en sortie.",
           "keyPoints": [
-            "La passerelle centrale (CGW) agit comme le pare-feu et le routeur inter-domaines du véhicule.",
-            "Une table de routage en liste blanche (allowlist) bloque par défaut tout identifiant CAN ou service non prévu entre domaines.",
-            "Le pare-feu diagnostique empêche un système multimédia compromis d’envoyer des commandes UDS vers le moteur ou les freins."
+            "Le routage indique une destination. La politique décrit les conditions d’autorisation.",
+            "Une autorisation est liée au sens du flux et au contexte.",
+            "Le journal et la mesure de sortie répondent à deux questions distinctes."
           ]
         },
         {
           "id": "n1-gw-2",
-          "title": "Mécanismes de filtrage : Allowlist, Rate-Limiting et Sanity Check",
-          "content": "Pour contrer les tentatives d’injection ou de déni de service depuis un domaine compromis, une passerelle durcie applique trois niveaux de contrôle :\n\n1. Filtrage par direction et ID (Static Allowlist) : si l’IVI est autorisé à envoyer uniquement l’ID 0x3A2 (réglage mode conduite) vers le bus Powertrain, toute trame 0x244 ou 0x7E0 émise depuis l’IVI est immédiatement rejetée.\n2. Limitation de débit (Rate-Limiting / Token Bucket) : si un ECU cyclique émet normalement toutes les 20 ms (50 trames/s) et qu’un attaquant tente un rejeu massif à 1000 trames/s, la passerelle limite le relais au débit nominal.\n3. Validation sémantique (Plausibility / Sanity Check) : contrôle de la longueur DLC attendue, vérification de plages physiques cohérentes et rejet de commandes incompatibles avec l’état du véhicule (ex. interdiction de basculer en session de programmation UDS 0x10 02 si la vitesse véhicule est non nulle).",
+          "title": "Autoriser un flux selon son contexte, sa fréquence et son format",
+          "content": "Une liste d’autorisations borne les flux admissibles. Elle peut prendre en compte le segment d’entrée et de sortie, le service et l’état de fonctionnement. Une limite de fréquence borne le nombre de relais dans une fenêtre définie. Elle ne vérifie ni l’identité de l’émetteur ni la fraîcheur du message.\n\nUne vérification de plausibilité compare la valeur ou le contexte à une exigence du véhicule. Documente l’origine et l’état des informations utilisées par la règle. Prévois le comportement quand l’un de ces états est indisponible ou incohérent.\n\nDans un test, couvre une requête autorisée, la même demande hors contexte et les valeurs proches des limites. Mesure aussi le délai ajouté au trafic acceptable. Les seuils et les conditions sont propres au système testé.",
           "keyPoints": [
-            "Le filtrage directionnel empêche un domaine périphérique d’usurper les IDs réservés aux calculateurs critiques.",
-            "Le rate-limiting neutralise les attaques par rejeu haute fréquence et protège les bus contre la saturation.",
-            "Les contrôles de plausibilité bloquent les actions dangereuses lorsque le véhicule roule (vitesse > 0 km/h)."
+            "Les contrôles de direction, de fréquence et de plausibilité répondent à des objectifs distincts.",
+            "Les seuils sont justifiés par les exigences du véhicule.",
+            "La vérification couvre les acceptations attendues et les refus attendus."
           ]
         },
         {
           "id": "n1-gw-3",
-          "title": "Chaîne d’attaque bout-en-bout : du vecteur distant au pivot bus critique",
-          "content": "Les attaques réelles documentées sur des véhicules connectés suivent presque toujours une progression en plusieurs étapes (Kill Chain automobile) :\n\n• Étape 1 — Accès initial externe : exploitation d’une vulnérabilité sur une interface sans fil (modem cellulaire 4G/5G du TCU, Wi-Fi/Bluetooth de l’IVI, serveur backend OTA) ou accès physique (prise OBD-II, capteur extérieur LIN).\n• Étape 2 — Élévation de privilèges sur le processeur applicatif : obtention d’un shell root sur le SoC Linux/Android de l’IVI ou du TCU.\n• Étape 3 — Pivot vers le microcontrôleur véhicule (VUC) : sur un boîtier hybride (SoC Linux + MCU temps réel reliés par SPI/UART), l’attaquant reflashe ou commande le MCU interne qui dispose d’un accès direct au transceiver CAN.\n• Étape 4 — Traversée de la passerelle & impact physique : en l’absence de segmentation ou d’authentification SecOC, injection de trames CAN ou UDS vers les domaines Châssis / Powertrain.",
+          "title": "Frontières de confiance et preuves de traversée",
+          "content": "Trace les segments et les chemins entre eux. Pour chaque frontière, relève les interfaces, les flux nécessaires et leurs conditions. Documente les points de mesure utilisables pour suivre une même observation de l’entrée vers la sortie.\n\nPour comparer un journal et une capture, relève leur horloge, la fenêtre observée et le lien entre les événements. Une décision enregistrée exprime l’état du contrôle à son point d’exécution. Une capture décrit les octets ou événements visibles à son point de mesure.\n\nSi le journal et la capture divergent, consigne d’abord le fait vérifiable. Vérifie ensuite les horloges, l’identifiant de corrélation et le périmètre de capture. Le rapport doit séparer l’observation et l’explication que les preuves permettent de soutenir.",
           "keyPoints": [
-            "Un attaquant distant compromet d’abord un composant connecté (TCU/IVI) avant de pivoter vers les bus temps réel.",
-            "La liaison interne SPI/UART entre le SoC multimédia et le MCU CAN est un point de pivot critique à sécuriser.",
-            "La défense en profondeur combine durcissement logiciel, passerelle filtrante, authentification SecOC et détection IDS."
+            "La segmentation se documente avec les flux, les frontières et leurs contrôles.",
+            "Un journal d’autorisation ne confirme pas à lui seul l’acheminement en sortie.",
+            "Une incohérence demande une vérification des sources de mesure avant attribution."
           ]
         },
         {
           "id": "n1-gw-4",
-          "title": "Architecture de référence d’un banc de validation SIL/HIL",
-          "content": "Pour tester de manière reproductible les règles de filtrage d’une passerelle et la résilience d’un calculateur sans risquer d’endommager un véhicule réel, les équipes R&D construisent des bancs SIL (Software-in-the-Loop) et HIL (Hardware-in-the-Loop) :\n\n• Bus virtuel isolé (SocketCAN vcan0 / vcan1) : modélisation de deux domaines séparés reliés par un nœud passerelle Python/C.\n• Émulation déterministe d’ECU (Antmicro Renode + Zephyr RTOS sur STM32) : exécution du vrai binaire firmware ARM avec contrôleur CAN bxCAN, timers et Watchdog IWDG.\n• Injection de fautes & scénarios cyber : mesure de la latence de détection IDS, vérification de la tenue du Watchdog face à un flood CAN et validation du rejet des trames non autorisées.",
+          "title": "Valider une passerelle sur un banc SIL ou HIL",
+          "content": "Un essai SIL porte sur un logiciel exécuté dans un environnement simulé. Un essai HIL incorpore du matériel dans la boucle et le relie à un environnement de test. Décris ce qui est réellement en boucle et les propriétés que l’essai peut observer.\n\nDéfinis pour chaque scénario une règle de référence et un verdict attendu. Observe la décision et la sortie sur des points identifiés. Consigne l’état initial, la version de la politique et la méthode de corrélation. Compare les délais des flux permis aux exigences lorsqu’un critère temporel existe.\n\nLe banc doit permettre des vérifications répétables. Pour établir la robustesse d’une conclusion, précise le jeu d’essais, les conditions couvertes et les limites de représentation du banc.",
           "keyPoints": [
-            "Les bancs SIL/HIL permettent d’exécuter de vrais firmwares ARM (ex. STM32 sous Zephyr RTOS) connectés à SocketCAN.",
-            "La séparation en plusieurs interfaces vcan0 / vcan1 permet de valider expérimentalement les règles d’une passerelle CGW.",
-            "La validation cyber-physique mesure simultanément le blocage de l’attaque et le respect des contraintes temps réel."
+            "Identifie le logiciel, le matériel et les éléments simulés dans le banc.",
+            "Vérifie simultanément les refus attendus et le passage des flux légitimes.",
+            "Le verdict est associé à une exigence et à une preuve mesurée."
           ]
         }
       ],
       "quiz": {
-        "passingScore": 70,
+        "passingScore": 90,
         "questions": [
           {
             "id": "n1-gw-q1",
-            "question": "Quel principe de filtrage doit appliquer une passerelle centrale (CGW) entre l’Infotainment (IVI) et le bus Powertrain ?",
+            "question": "Quelle règle applique la politique du TP si aucune autorisation ne correspond au flux ?",
             "options": [
-              "Autoriser toutes les trames par défaut et bloquer uniquement l’ID 0x000",
-              "Appliquer une liste blanche (allowlist) stricte n’autorisant que les IDs et directions prévus par la matrice véhicule",
-              "Relayer automatiquement toutes les requêtes UDS 0x27 et 0x34",
-              "Désactiver le contrôle de CRC pour accélérer le routage"
+              "Autoriser si le protocole est connu.",
+              "Refuser le flux par défaut.",
+              "Autoriser si la destination figure dans la table de routage.",
+              "Autoriser si aucun événement de journal n’est disponible."
             ],
             "correctOption": 1,
-            "explanation": "Une passerelle sécurisée repose sur une liste blanche stricte (default-deny) ne laissant passer que les flux explicitement spécifiés."
+            "explanation": "La liste définit les échanges permis dans ce scénario. Tout flux hors de cette liste est refusé."
           },
           {
             "id": "n1-gw-q2",
-            "question": "Comment un attaquant qui a obtenu un accès root sur le SoC Linux d’un système d’infotainment atteint-il généralement le bus CAN ?",
+            "question": "Le journal indique « Autoriser » et aucun événement corrélé n’est visible en sortie. Quel constat peut-on établir ?",
             "options": [
-              "En modifiant la résistance de terminaison de 120 Ω",
-              "En pivotant via le bus interne (SPI/UART) vers le microcontrôleur temps réel (MCU) relié au transceiver CAN",
-              "En changeant la couleur de l’écran tactile",
-              "En débranchant la batterie 12 V"
+              "L’acheminement est confirmé.",
+              "La décision est observée dans le journal, et l’acheminement reste non confirmé.",
+              "La passerelle a forcément refusé le flux.",
+              "Le capteur de sortie est forcément défaillant."
             ],
             "correctOption": 1,
-            "explanation": "Le SoC multimédia n’est pas relié directement aux broches CAN_H/L ; il passe par un MCU compagnon (VUC) via SPI ou UART."
+            "explanation": "Le journal et la capture couvrent des étapes différentes. L’absence d’observation impose de vérifier le point de mesure et la corrélation."
           },
           {
             "id": "n1-gw-q3",
-            "question": "À quoi sert le mécanisme de Rate-Limiting sur une passerelle automobile ?",
+            "question": "À quoi sert une limite de fréquence sur un flux autorisé ?",
             "options": [
-              "À augmenter la vitesse maximale du véhicule",
-              "À plafonner la fréquence de relais d’un identifiant CAN pour bloquer les attaques par rejeu massif ou flood",
-              "À supprimer les bits de parité du bus LIN",
-              "À forcer tous les ECU en état Bus-Off"
+              "À authentifier l’émetteur.",
+              "À borner le nombre de relais dans une fenêtre mesurée.",
+              "À garantir la fraîcheur de chaque message.",
+              "À remplacer le contrôle du sens du flux."
             ],
             "correctOption": 1,
-            "explanation": "Le rate-limiting empêche qu’un flux anormalement rapide saturant un domaine périphérique ne se propage vers les bus critiques."
+            "explanation": "La limite borne le trafic relayé. D’autres mécanismes traitent l’identité, la fraîcheur et la direction."
           },
           {
             "id": "n1-gw-q4",
-            "question": "Quelle vérification sémantique (Sanity Check) une passerelle doit-elle imposer avant de relayer une requête de programmation UDS (0x10 02) ?",
+            "question": "Comment traiter une condition de contexte indisponible lors d’une décision de filtrage ?",
             "options": [
-              "Vérifier que la vitesse du véhicule est nulle (0 km/h) et que les conditions de sécurité sont réunies",
-              "Vérifier que les essuie-glaces sont activés",
-              "Vérifier que le Bluetooth est appairé",
-              "Vérifier que le compteur TEC est supérieur à 255"
+              "Appliquer le comportement défini pour cet état et le tester.",
+              "Présumer le mode Maintenance.",
+              "Ignorer la condition si l’adresse est connue.",
+              "Réutiliser la dernière décision pour toutes les requêtes."
             ],
             "correctOption": 0,
-            "explanation": "Le passage en session de programmation (flashage) ne doit jamais être autorisé lorsque le véhicule est en mouvement."
+            "explanation": "Le comportement en état indisponible doit être explicite dans la politique et couvert par les essais."
           },
           {
             "id": "n1-gw-q5",
-            "question": "Quel avantage offre l’association d’Antmicro Renode, Zephyr RTOS et SocketCAN dans un banc de validation ?",
+            "question": "Quelles observations utiliser pour valider une règle sur un banc SIL ou HIL ?",
             "options": [
-              "Remplacer définitivement les normes ISO/SAE 21434",
-              "Exécuter le vrai binaire firmware ARM et tester les scénarios d’attaque réseau de manière déterministe et reproductible",
-              "Éviter d’écrire du code C ou Python",
-              "Convertir un bus LIN en fibre optique"
+              "Le journal seul.",
+              "La décision enregistrée, la sortie observée et l’exigence applicable.",
+              "Le nombre d’outils utilisés.",
+              "Le type de banc seul."
             ],
             "correctOption": 1,
-            "explanation": "Cette architecture desk-HIL/SIL permet de co-simuler le firmware embarqué réel (registre par registre) et le trafic réseau SocketCAN."
+            "explanation": "Le verdict se rattache à une exigence et à des preuves identifiées, dont les observations qui montrent l’effet de la décision."
           }
         ]
       }
@@ -677,38 +677,38 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n2-normes-1",
-          "title": "Structure de l’ISO/SAE 21434 et cycle de vie en V du véhicule",
-          "content": "Publiée conjointement par l’ISO et la SAE, la norme ISO/SAE 21434 (Road Vehicles — Cybersecurity Engineering) définit les exigences d’ingénierie de la cybersécurité sur l’ensemble du cycle de vie d’un véhicule : concept, développement produit, production, exploitation/maintenance et mise au rebut (Decommissioning).\n\nArchitecture normative :\n• Clauses 5 à 7 — Gouvernance & Gestion continue : politique cybersécurité d’entreprise, culture sécurité, gestion des compétences, audits indépendants et gestion distribuée avec les fournisseurs.\n• Clause 8 — Surveillance continue : veille sur les vulnérabilités (CVE), déclencheurs d’analyse d’impact et gestion des incidents terrain.\n• Clauses 9 à 11 — Développement produit : définition de l’item, objectifs de sécurité (Cybersecurity Goals), spécifications architecturales, implémentation et tests de vérification/validation (fuzzing, pentest).\n• Clause 15 — Méthodologie TARA : processus standardisé d’identification des menaces et d’évaluation des risques.",
+          "title": "ISO/SAE 21434 · Relier le cycle de vie et les preuves",
+          "content": "ISO/SAE 21434 fournit un cadre d’ingénierie pour gérer les risques de cybersécurité des systèmes électriques et électroniques des véhicules. Le périmètre couvre notamment le concept, le développement, la production, l’exploitation, la maintenance et le retrait.\n\nPour une règle de passerelle, conserve une chaîne de références. La TARA justifie le traitement, l’exigence décrit le comportement attendu, et le rapport d’essai confirme les cas observés. Lorsque le logiciel ou sa configuration change, examine si les preuves couvrent encore la nouvelle version.",
           "keyPoints": [
-            "L’ISO/SAE 21434 couvre l’intégralité du cycle de vie : conception, fabrication, exploitation connectée et fin de vie.",
-            "Elle exige des preuves d’ingénierie vérifiables (Work Products) à chaque phase du cycle en V."
+            "Documente la traçabilité du risque jusqu’à la preuve.",
+            "Rattache le verdict à une version et à des hypothèses de fonctionnement."
           ]
         },
         {
           "id": "n2-normes-2",
-          "title": "Niveaux d’assurance cybersécurité : CAL 1 à CAL 4",
-          "content": "À l’instar des niveaux ASIL en sûreté de fonctionnement, l’annexe informative de l’ISO/SAE 21434 introduit les CAL (Cybersecurity Assurance Levels — CAL 1 à CAL 4) pour proportionner la rigueur des activités d’ingénierie et de test à la criticité du système :\n\n• CAL 1 : composants à faible exposition ou impact limité (ex. éclairage d’ambiance interne).\n• CAL 2 : fonctions périphériques connectées avec impact opérationnel modéré.\n• CAL 3 : calculateurs critiques reliés aux bus principaux (ex. BCM, passerelle centrale CGW).\n• CAL 4 : systèmes critiques à fort impact safety ou exposition distante directe (ex. unité télématique TCU 5G, calculateur de freinage/direction autonome).\n\nImpact sur la validation : un composant classé CAL 4 impose une revue de code indépendante, des tests de pénétration approfondis (boîte blanche) et une vérification formelle des mécanismes cryptographiques.",
+          "title": "Assurance cybersécurité · Définir des preuves suffisantes",
+          "content": "Précise d’abord l’affirmation que l’équipe doit démontrer, puis les activités qui peuvent l’étayer. Le plan de vérification indique le périmètre, les versions, les critères, les essais et les limites. Si le projet emploie des niveaux d’assurance, documente le référentiel et la méthode suivie pour définir les activités associées.\n\nPour valider le filtrage de la passerelle, il faut vérifier les refus attendus et le maintien des échanges permis. Consigne les écarts et justifie toute réutilisation de rapports d’une ancienne version. Une couverture démontrée sur le banc du fournisseur se situe dans les conditions documentées de ce banc.",
           "keyPoints": [
-            "Les niveaux CAL 1 à CAL 4 calibrent l’intensité des revues de conception et des tests d’intrusion.",
-            "Les calculateurs exposés à distance ou pilotant des fonctions critiques relèvent des niveaux CAL 3 ou CAL 4."
+            "Le niveau de confiance repose sur les preuves pertinentes et leurs limites.",
+            "Vérifie le lien entre les résultats, la configuration et les exigences."
           ]
         },
         {
           "id": "n2-normes-3",
-          "title": "Co-ingénierie Safety & Security : ISO 26262 (ASIL) vs ISO/SAE 21434",
-          "content": "Un véhicule autonome ou électrifié doit concilier deux exigences parfois antagonistes : la sûreté de fonctionnement (ISO 26262 — prévention des pannes aléatoires ou systématiques) et la cybersécurité (ISO/SAE 21434 — protection contre les actes malveillants).\n\nRègles d’arbitrage Safety-Security :\n• Propagation Safety → Security : une attaque cyber (ex. spoofing de couple sur le bus CAN) peut déclencher un événement redouté ASIL-D (braquage intempestif).\n• Contrainte Security → Safety : un mécanisme de défense ne doit jamais bloquer une fonction critique en temps réel. Par exemple, un pare-feu ou un module SecOC ne doit pas provoquer l’arrêt brutal du moteur sur autoroute ; il doit basculer vers un mode dégradé sûr (Fail-Safe / Fail-Operational).",
+          "title": "Coordonner la sûreté de fonctionnement et la cybersécurité",
+          "content": "ISO 26262 traite la sûreté de fonctionnement, notamment la phase de concept et l’analyse des dangers. ISO/SAE 21434 traite le risque de cybersécurité. Ces démarches peuvent examiner le même comportement à partir d’exigences et de preuves différentes.\n\nAvant de modifier un filtrage, vérifie quelles fonctions et quels flux doivent rester disponibles et dans quels modes. Les équipes documentent le comportement de référence et les effets indésirables à éviter. L’état ou le mode dégradé à retenir dépend du système et de ses exigences sûreté.\n\nDans le cas du cours, vérifie que la lecture d’état est refusée en mode Normal et qu’elle reste disponible en Maintenance sur la route étudiée. Associe chaque observation à son exigence et documente les autres conditions à examiner.",
           "keyPoints": [
-            "L’ISO 26262 traite les défaillances accidentelles (ASIL A–D) ; l’ISO/SAE 21434 traite les menaces intentionnelles.",
-            "Une contre-mesure cyber doit respecter les budgets de latence temps réel et privilégier un mode dégradé sûr (Fail-Operational)."
+            "Consigne les effets d’une mesure de cybersécurité sur les fonctions du véhicule.",
+            "Vérifie les exigences sûreté et cybersécurité avec les équipes concernées."
           ]
         },
         {
           "id": "n2-normes-4",
-          "title": "Chaîne d’approvisionnement et accord DIA (Cybersecurity Interface Agreement)",
-          "content": "Un constructeur (OEM) intègre des dizaines de calculateurs conçus par des équipementiers Tier-1 et Tier-2. La Clause 7 de l’ISO/SAE 21434 impose la signature d’un DIA (Cybersecurity Interface Agreement) avant tout développement.\n\nContenu obligatoire d’un DIA :\n• Répartition des responsabilités : qui réalise la TARA niveau véhicule vs niveau composant, qui fournit les clés PKI pour le Secure Boot.\n• Livrables attendus (Work Products) : rapports de tests de fuzzing, nomenclature logicielle SBOM (Software Bill of Materials) et preuves de verrouillage JTAG.\n• Gestion post-production : délais contractuels de notification et de livraison d’un correctif en cas de faille découverte après la mise en circulation.",
+          "title": "Constructeur et fournisseur · Rédiger l’accord d’interface",
+          "content": "Lorsque des activités de cybersécurité sont réparties entre organisations, décris qui produit chaque livrable, qui le reçoit, le contexte et son critère d’acceptation. Répartis la mise en œuvre, les essais du fournisseur, les essais d’intégration et le suivi des écarts. Le scénario présente une répartition fictive à examiner.\n\nUne nomenclature logicielle, ou SBOM, aide à identifier des composants et leurs versions. Pour qualifier un avis de vulnérabilité, rapproche cette information de la version livrée et du contexte d’emploi. La présence d’un composant ouvre une vérification de l’affectation et des conditions pertinentes.\n\nPour préparer l’acceptation de la passerelle, relie le rapport fournisseur à la version candidate. Documente les résultats du véhicule intégré, les hypothèses qui restent ouvertes et la personne qui prend la décision.",
           "keyPoints": [
-            "Le DIA formalise contractuellement le partage des responsabilités cyber entre le constructeur (OEM) et ses sous-traitants.",
-            "La fourniture d’une SBOM (Software Bill of Materials) permet de tracer les bibliothèques tierces vulnérables dans chaque ECU."
+            "Relie chaque livrable à sa version, à son responsable et à sa preuve.",
+            "Trace les écarts depuis leur signalement jusqu’à la décision de clôture."
           ]
         }
       ],
@@ -717,63 +717,63 @@ export const curriculum: CurriculumLevel[] = [
         "questions": [
           {
             "id": "n2-normes-q1",
-            "question": "Quel est le périmètre couvert par la norme internationale ISO/SAE 21434 ?",
+            "question": "Quel périmètre couvre l’ingénierie de cybersécurité dans ISO/SAE 21434 ?",
             "options": [
-              "Uniquement les tests de crash mécanique en laboratoire",
-              "L’ingénierie de la cybersécurité sur tout le cycle de vie du véhicule (concept, développement, production, exploitation et fin de vie)",
-              "Uniquement le chiffrement des communications Wi-Fi dans les concessions",
-              "La certification électrique des bornes de recharge publiques"
+              "Uniquement le premier essai du calculateur.",
+              "Les activités relatives au risque de cybersécurité au cours du cycle de vie.",
+              "Uniquement la configuration du réseau.",
+              "Uniquement la mise au rebut."
             ],
             "correctOption": 1,
-            "explanation": "L’ISO/SAE 21434 encadre les processus d’ingénierie cybersécurité depuis la phase conceptuelle jusqu’au déclassement du véhicule."
+            "explanation": "Le cadre couvre plusieurs phases, du concept jusqu’aux activités de retrait."
           },
           {
             "id": "n2-normes-q2",
-            "question": "À quoi servent les niveaux CAL (Cybersecurity Assurance Levels 1 à 4) dans l’ISO/SAE 21434 ?",
+            "question": "Quel élément renforce la confiance dans le résultat de vérification ?",
             "options": [
-              "À mesurer la capacité énergétique de la batterie haute tension",
-              "À proportionner la rigueur des activités d’ingénierie et des tests de sécurité à la criticité du système",
-              "À classer les véhicules selon leurs émissions de CO2",
-              "À définir le débit maximal du bus LIN"
+              "Un verdict sans référence à la livraison.",
+              "Des essais reliés à une exigence, une version, un périmètre et des critères.",
+              "Le nombre de documents transmis seul.",
+              "La seule présence d’une règle de filtrage configurée."
             ],
             "correctOption": 1,
-            "explanation": "Plus le niveau CAL (de 1 à 4) est élevé, plus les exigences de revue indépendante et de tests d’intrusion sont strictes."
+            "explanation": "Les preuves étayent un résultat dans un périmètre documenté. Le lecteur peut vérifier les exigences et le contexte couverts."
           },
           {
             "id": "n2-normes-q3",
-            "question": "Lorsqu’un mécanisme de sécurité détecte une anomalie sur un calculateur critique ASIL-D (ISO 26262), quel comportement doit être privilégié ?",
+            "question": "Avant de modifier un filtrage de passerelle, que vérifient ensemble les équipes de sûreté et de cybersécurité ?",
             "options": [
-              "Couper immédiatement toute alimentation électrique du véhicule à haute vitesse",
-              "Basculer vers un état sûr ou un mode dégradé maîtrisé (Fail-Safe / Fail-Operational) respectant les contraintes temps réel",
-              "Désactiver définitivement les freins ABS",
-              "Effacer la mémoire Flash du bootloader"
+              "La longueur des intitulés du rapport.",
+              "Les flux qui doivent rester disponibles et les effets de la mesure dans les modes concernés.",
+              "Le choix d’un même verdict dans toutes les situations.",
+              "L’affichage du nom de la version uniquement."
             ],
             "correctOption": 1,
-            "explanation": "La cybersécurité ne doit jamais compromettre la sûreté fonctionnelle (ISO 26262) : le système doit préserver la contrôlabilité du véhicule."
+            "explanation": "La mesure doit être examinée par rapport aux fonctions, aux modes du véhicule et aux exigences applicables."
           },
           {
             "id": "n2-normes-q4",
-            "question": "Quel document contractuel répartit formellement les responsabilités cybersécurité entre un constructeur (OEM) et son fournisseur Tier-1 ?",
+            "question": "Quel document permet de répartir les activités et les livrables de cybersécurité entre constructeur et fournisseur ?",
             "options": [
-              "Le certificat WLTP",
-              "Le DIA (Cybersecurity Interface Agreement)",
-              "La fiche de diagnostic OBD-II",
-              "Le protocole ISO-TP"
+              "Le journal brut du véhicule.",
+              "L’accord d’interface cybersécurité.",
+              "Le planning des réunions seul.",
+              "L’inventaire des VLAN."
             ],
             "correctOption": 1,
-            "explanation": "Le DIA (Clause 7 de l’ISO/SAE 21434) définit les responsabilités, livrables et règles de gestion des vulnérabilités entre OEM et fournisseur."
+            "explanation": "L’accord précise les activités, les responsabilités, les livrables et les modalités d’acceptation et de suivi."
           },
           {
             "id": "n2-normes-q5",
-            "question": "Pourquoi la fourniture d’une SBOM (Software Bill of Materials) est-elle exigée auprès des fournisseurs d’ECU ?",
+            "question": "Comment exploiter une SBOM lors de la qualification d’un avis portant sur un composant logiciel ?",
             "options": [
-              "Pour connaître le poids exact du faisceau de câbles",
-              "Pour identifier rapidement si un calculateur embarque une bibliothèque logicielle tierce affectée par une nouvelle CVE",
-              "Pour augmenter la fréquence d’horloge du processeur ARM",
-              "Pour remplacer le module HSM"
+              "En déduisant à elle seule l’impact observé sur le véhicule.",
+              "En identifiant les composants et versions de la livraison, puis en vérifiant leur contexte d’emploi.",
+              "En remplaçant les rapports d’intégration par la liste des composants.",
+              "En considérant que toutes les versions du composant sont concernées."
             ],
             "correctOption": 1,
-            "explanation": "La SBOM recense tous les composants logiciels et dépendances open-source intégrés dans le firmware afin d’accélérer la veille CVE."
+            "explanation": "La SBOM facilite l’inventaire. La qualification tient aussi compte de la version et de l’utilisation du composant."
           }
         ]
       }
@@ -791,38 +791,38 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n2-unece-1",
-          "title": "UNECE R155 : CSMS (Cybersecurity Management System) et certificat CSCC",
-          "content": "Adopté par le Forum mondial WP.29 des Nations Unies, le règlement UNECE R155 conditionne l’homologation (Type-Approval) de tout nouveau type de véhicule dans l’Union Européenne, au Japon, en Corée du Sud et dans de nombreux autres pays.\n\nDouble obligation pour le constructeur :\n1. Certification organisationnelle (CSMS — Certificate of Compliance) : démontrer auprès de l’autorité d’homologation (UTAC, KBA, RDW) que l’entreprise dispose de processus permanents d’analyse de risques, de tests, de veille sur les menaces et de réponse aux incidents.\n2. Homologation par type de véhicule (Vehicle Type Approval) : prouver que l’architecture spécifique du véhicule homologué intègre les mesures d’atténuation face aux menaces listées dans l’Annexe 5 du règlement.",
+          "title": "ONU R155 · Distinguer le CSMS et le type de véhicule",
+          "content": "Le règlement ONU nº 155 porte sur la cybersécurité des véhicules et le système de management de la cybersécurité, ou CSMS. Dans une revue, distingue les éléments qui démontrent le fonctionnement du CSMS et ceux qui portent sur un type de véhicule particulier.\n\nUne procédure décrit comment l’organisation prévoit de gérer le risque. Des enregistrements et des décisions permettent d’examiner sa mise en œuvre. Pour un type de véhicule, rattache l’analyse de risque, la mesure et le résultat d’essai à la configuration évaluée.\n\nLe certificat de conformité du CSMS relève du système de management. Pour conclure sur l’homologation d’un type, il faut examiner le dossier et la décision qui s’y rapportent.",
           "keyPoints": [
-            "Sans certificat CSMS valide (UNECE R155), un constructeur ne peut plus homologuer ni commercialiser un véhicule neuf.",
-            "Le CSMS est audité périodiquement et impose une surveillance continue des véhicules tout au long de leur durée de vie."
+            "Vérifie le périmètre et la version de chaque pièce.",
+            "Le dossier du type de véhicule relie les risques aux mesures et aux essais."
           ]
         },
         {
           "id": "n2-unece-2",
-          "title": "Annexe 5 de l’UNECE R155 : catalogue des 7 catégories de menaces",
-          "content": "L’Annexe 5 du règlement UNECE R155 impose aux constructeurs de démontrer que leur véhicule est protégé contre 7 grandes familles de menaces :\n1. Serveurs backend associés au véhicule (cloud constructeur, API mobile, serveurs OTA).\n2. Canaux de communication sans fil du véhicule (4G/5G, Wi-Fi, Bluetooth, GPS/GNSS, clés sans contact RKE/UWB).\n3. Procédures de mise à jour logicielle (flashage atelier ou OTA).\n4. Actions humaines non intentionnelles (erreurs de configuration, fuites d’identifiants internes).\n5. Connectivité externe et connexions physiques (prise OBD-II, ports USB, capteurs externes).\n6. Données et code du véhicule (extraction de firmware, altération de paramètres d’étalonnage, fuite de données personnelles).\n7. Vulnérabilités potentielles liées au manque de segmentation réseau ou à l’absence d’authentification interne.",
+          "title": "ONU R155 · Utiliser l’annexe 5 dans une revue de risque",
+          "content": "L’annexe 5 recense des menaces et vulnérabilités ainsi que des mesures associées. Elle fournit des éléments à considérer lors de l’évaluation des risques et du choix des mesures. La partie A porte sur les menaces et vulnérabilités. La partie B décrit des mesures visant les types de véhicules, et la partie C des mesures visant des éléments situés hors du véhicule, comme le système d’information distant.\n\nDans un dossier, explique comment les éléments pertinents ont été pris en compte, puis relie chaque décision à une mesure. Pour le cas de la passerelle, conserve le lien entre le risque TARA, l’exigence de séparation et les résultats obtenus dans les modes testés.\n\nIndique les limites de couverture des essais. Une mesure observée sur une route et dans deux modes ne suffit pas à établir son comportement sur d’autres routes.",
           "keyPoints": [
-            "L’Annexe 5 de l’UNECE R155 fournit la grille d’audit officielle vérifiée lors de l’homologation d’un véhicule.",
-            "Elle couvre aussi bien le véhicule physique (OBD-II, sans-fil, ECU) que l’infrastructure cloud backend du constructeur."
+            "Relie la revue de l’annexe 5 au périmètre du type examiné.",
+            "Documente la trace entre risque, mesure et résultat d’essai."
           ]
         },
         {
           "id": "n2-unece-3",
-          "title": "UNECE R156 : SUMS (Software Update Management System) & RXSWIN",
-          "content": "Le règlement UNECE R156 encadre l’ensemble des mises à jour logicielles (en atelier ou à distance Over-The-Air — OTA) afin qu’une mise à jour ne dégrade ni la sécurité routière ni la cybersécurité.\n\nExigences clés du SUMS :\n• RXSWIN (Regulation X Software Identification Number) : identifiant unique stocké dans le véhicule permettant aux autorités de contrôle technique ou d’homologation de lire via diagnostic l’état exact des versions logicielles homologuées.\n• Authenticité & Intégrité des paquets OTA : vérification cryptographique (signature numérique) avant toute installation, et mécanisme de retour arrière sécurisé (Rollback) en cas d’échec.\n• Conditions d’exécution sûres : si une mise à jour affecte la conduite (ex. freinage ou direction), le véhicule doit être immobilisé et le conducteur informé.",
+          "title": "ONU R156 · Relier la mise à jour à sa version et à sa configuration",
+          "content": "Le règlement ONU nº 156 porte sur les mises à jour logicielles et le système de management des mises à jour, ou SUMS. Dans une revue, identifie la version cible et les configurations concernées. Examine les éléments qui étayent leur compatibilité et les effets de la mise à jour.\n\nLe RXSWIN est un identifiant logiciel associé à un règlement d’homologation, lorsqu’il est utilisé dans le périmètre concerné. Pour interpréter un relevé logiciel, vérifie le lien entre l’identifiant, les versions visées et la configuration du véhicule.\n\nLes preuves de mise à jour couvrent notamment les protections d’authenticité et d’intégrité, ainsi que les conditions d’exécution sûres applicables. Si un rapport concerne une version antérieure, demande les éléments qui couvrent la cible ou une justification documentée de sa réutilisation.",
           "keyPoints": [
-            "Le RXSWIN identifie de manière univoque la configuration logicielle homologuée d’un véhicule.",
-            "L’UNECE R156 exige la vérification de l’intégrité cryptographique des mises à jour OTA et l’immobilisation du véhicule pour les flashages critiques."
+            "Associe les essais à la version et à la configuration visées.",
+            "Distingue l’état logiciel observé des conclusions de compatibilité."
           ]
         },
         {
           "id": "n2-unece-4",
-          "title": "Lien opérationnel entre ISO/SAE 21434 et règlements UNECE R155 / R156",
-          "content": "Les règlements UNECE R155 et R156 fixent les obligations légales (« quoi atteindre » pour obtenir l’homologation), tandis que la norme ISO/SAE 21434 fournit l’état de l’art technique (« comment l’implémenter »).\n\nCorrespondance directe lors d’un audit :\n• Exigence CSMS (R155) → Clauses 5 à 8 de l’ISO/SAE 21434 (gouvernance, veille CVE, gestion d’incidents).\n• Atténuation des menaces Annexe 5 (R155) → Clause 15 TARA et Clauses 9–11 (architecture sécurisée, SecOC, passerelle).\n• Sécurisation des mises à jour OTA (R156) → Secure Boot, PKI de signature firmware et traçabilité SVN/RXSWIN.",
+          "title": "R155 et R156 · Construire une revue de preuves",
+          "content": "Une analyse conduite avec ISO/SAE 21434 peut fournir des éléments utiles à une revue des risques et mesures. Relie chaque pièce à une affirmation, puis identifie le texte et le périmètre auxquels elle se rapporte. Une mise à jour peut faire l’objet d’une revue R156 et traiter un risque dont le suivi relève de R155.\n\nPour les essais de la passerelle, la fiche TARA fournit l’exigence et le dossier d’essai renseigne la décision enregistrée et la mesure de sortie. Pour le dossier de mise à jour, compare la version du rapport à la version cible et relève l’identifiant de configuration.\n\nRédige un constat précis. Indique ce que la pièce étaye, la limite de l’essai et le complément à demander. Pour un dossier réel, vérifie l’édition du texte et son applicabilité au type et au marché concernés.",
           "keyPoints": [
-            "UNECE R155/R156 sont des règlements légaux contraignants ; ISO/SAE 21434 est la norme technique permettant d’en prouver la conformité.",
-            "La réussite de l’homologation repose sur la traçabilité complète entre les menaces Annexe 5, la TARA et les preuves de tests."
+            "Le dossier relie chaque affirmation à une pièce et à son périmètre.",
+            "Une preuve d’essai et une preuve de processus répondent à des questions différentes."
           ]
         }
       ],
@@ -831,63 +831,63 @@ export const curriculum: CurriculumLevel[] = [
         "questions": [
           {
             "id": "n2-unece-q1",
-            "question": "Que doit obtenir un constructeur auprès d’une autorité d’homologation au titre du règlement UNECE R155 ?",
+            "question": "Quel document relève du système de management de la cybersécurité dans le cadre de l’ONU R155 ?",
             "options": [
-              "Un certificat de conformité de son Système de Management de la Cybersécurité (CSMS)",
-              "Une licence d’exploitation de fréquences radio FM",
-              "Un brevet sur le moteur électrique",
-              "Une autorisation de supprimer la prise OBD-II"
+              "Le certificat de conformité du CSMS.",
+              "Le relevé de version d’un calculateur après une mise à jour.",
+              "La liste des adresses réseau du banc.",
+              "Le résultat d’un seul essai sur une passerelle."
             ],
             "correctOption": 0,
-            "explanation": "L’UNECE R155 impose un certificat CSMS valide ainsi que l’homologation cybersécurité de chaque type de véhicule."
+            "explanation": "Le certificat de conformité porte sur le CSMS. Les pièces du type de véhicule étayent un périmètre distinct."
           },
           {
             "id": "n2-unece-q2",
-            "question": "Quel identifiant introduit par l’UNECE R156 permet de vérifier via diagnostic les versions logicielles homologuées d’un véhicule ?",
+            "question": "Quel identifiant associe des informations logicielles à un règlement d’homologation, lorsqu’il est utilisé ?",
             "options": [
-              "Le code VIN",
-              "Le RXSWIN (Regulation X Software Identification Number)",
-              "Le compteur TEC",
-              "Le numéro MACsec"
+              "Le VIN.",
+              "Le RXSWIN.",
+              "Le compteur TEC.",
+              "L’identifiant de VLAN."
             ],
             "correctOption": 1,
-            "explanation": "Le RXSWIN trace de manière officielle l’ensemble des versions logicielles liées aux règlements d’homologation du véhicule."
+            "explanation": "Le RXSWIN sert à identifier les informations logicielles liées à un règlement donné dans le périmètre applicable."
           },
           {
             "id": "n2-unece-q3",
-            "question": "Quelle exigence impose l’UNECE R156 lors d’une mise à jour OTA affectant un système critique de conduite ?",
+            "question": "Quelles preuves sont pertinentes pour examiner une mise à jour à distance au titre de l’ONU R156 ?",
             "options": [
-              "Exécuter la mise à jour uniquement lorsque le véhicule roule à plus de 90 km/h",
-              "Vérifier l’intégrité/authenticité du paquet logiciel et s’assurer que le véhicule est dans un état sûr (immobilisé)",
-              "Désactiver le Secure Boot pendant 24 heures",
-              "Envoyer le firmware en clair sans signature"
+              "La date du téléchargement seule.",
+              "Les preuves d’authenticité et d’intégrité, ainsi que les conditions d’exécution sûres applicables.",
+              "Le numéro de série de l’outil de lecture seul.",
+              "Une liste des versions sans rapport d’essai."
             ],
             "correctOption": 1,
-            "explanation": "Le SUMS garantit la signature cryptographique de la mise à jour et interdit toute exécution dangereuse pendant la conduite."
+            "explanation": "La revue distingue les protections de la mise à jour, son périmètre et les conditions d’exécution applicables."
           },
           {
             "id": "n2-unece-q4",
-            "question": "Que recense l’Annexe 5 du règlement UNECE R155 ?",
+            "question": "Quel est le rôle de l’annexe 5 du règlement ONU R155 ?",
             "options": [
-              "Les dimensions des plaques d’immatriculation",
-              "Le catalogue des menaces et vulnérabilités (backend, sans-fil, OBD-II, données/code) contre lesquelles le véhicule doit être protégé",
-              "La liste des stations de recharge en Europe",
-              "Les couleurs autorisées pour les faisceaux CAN"
+              "Définir les commandes du banc d’essai.",
+              "Fournir des menaces, des vulnérabilités et des mesures à considérer dans la revue du risque.",
+              "Remplacer l’analyse du type de véhicule par une liste unique.",
+              "Définir la numérotation des versions logicielles."
             ],
             "correctOption": 1,
-            "explanation": "L’Annexe 5 sert de référentiel d’audit pour vérifier que toutes les surfaces d’attaque du véhicule et de son backend sont couvertes."
+            "explanation": "Les éléments de l’annexe 5 alimentent l’évaluation du risque et le choix de mesures pour le périmètre étudié."
           },
           {
             "id": "n2-unece-q5",
-            "question": "Comment s’articulent les règlements UNECE R155/R156 et la norme ISO/SAE 21434 ?",
+            "question": "Comment utiliser une fiche TARA dans une revue R155 et R156 ?",
             "options": [
-              "Ils se contredisent et le constructeur doit choisir l’un des deux",
-              "UNECE R155/R156 fixent les obligations légales d’homologation, tandis que l’ISO/SAE 21434 fournit la méthodologie d’ingénierie pour y répondre",
-              "L’ISO/SAE 21434 remplace toutes les lois nationales",
-              "UNECE R155 s’applique uniquement aux motos"
+              "La joindre comme preuve unique pour tous les objectifs.",
+              "Relier l’analyse de risque aux preuves pertinentes et vérifier séparément les éléments propres à la version mise à jour.",
+              "Étendre un résultat d’essai à toutes les configurations.",
+              "Déduire la compatibilité d’une mise à jour à partir du certificat CSMS."
             ],
             "correctOption": 1,
-            "explanation": "L’application rigoureuse de l’ISO/SAE 21434 permet de produire les preuves d’ingénierie exigées par les auditeurs UNECE R155/R156."
+            "explanation": "La fiche apporte un raisonnement de risque. Le dossier de mise à jour doit aussi établir la version, la configuration et les preuves qui lui sont propres."
           }
         ]
       }
@@ -906,38 +906,38 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n2-tara-1",
-          "title": "Étape 1 : Définition de l’Item, inventaire des actifs (Assets) et propriétés CIA",
-          "content": "La Clause 15 de l’ISO/SAE 21434 formalise la TARA (Threat Analysis and Risk Assessment) en 7 étapes séquentielles. Tout commence par la délimitation précise du périmètre étudié (Item Definition) :\n\n1. Architecture & frontières : schématiser l’ECU ou le sous-système (ex. Passerelle Centrale CGW), ses interfaces internes (CAN Powertrain, Ethernet ADAS) et ses interfaces externes (OBD-II, TCU 5G).\n2. Identification des actifs (Assets) : lister les données, fonctions ou composants dont la compromission aurait un impact :\n   • Trames de commande de couple / freinage (propriété : Intégrité & Disponibilité).\n   • Clés cryptographiques SecOC / Secure Boot dans le HSM (propriété : Confidentialité & Intégrité).\n   • Session diagnostique UDS 0x27 et firmware applicatif (propriété : Intégrité & Authenticité).\n   • Position GPS et historique de trajets (propriété : Confidentialité / Privacy).",
+          "title": "TARA · Délimiter le périmètre et identifier les actifs",
+          "content": "Décris le système étudié, ses fonctions, ses interfaces et ses dépendances. La définition du périmètre fournit des entrées pour l’analyse. Pour la passerelle de cet exercice, on analyse la lecture d’état entre Atelier et Commande, dans un seul sens et dans deux modes.\n\nUn actif est ce qui a de la valeur dans ce périmètre. Précise la propriété concernée, par exemple la confidentialité, l’intégrité ou la disponibilité. La fiche du TP protège la confidentialité des états internes fournis par un service de lecture.",
           "keyPoints": [
-            "Une TARA rigoureuse débute par une définition claire des frontières de l’item et de ses flux de données.",
-            "Chaque actif est associé aux propriétés de sécurité pertinentes (Confidentialité, Intégrité, Disponibilité)."
+            "Consigne la direction du flux et les hypothèses de fonctionnement.",
+            "Identifie la propriété à protéger pour chaque actif."
           ]
         },
         {
           "id": "n2-tara-2",
-          "title": "Étape 2 : Scénarios de dommages (Damage Scenarios) et Impact Rating (S/F/O/P)",
-          "content": "Pour chaque actif compromis, l’analyste décrit le scénario de dommage concret subi par l’usager ou le constructeur, puis évalue sa gravité selon les 4 catégories normalisées (S-F-O-P) :\n\n• S — Safety (Sûreté des personnes) : aligné sur les niveaux de gravité ISO 26262 (S0 à S3 — risque de blessure grave ou mortelle).\n• F — Financial (Impact financier) : coût de rappel d’une flotte, vol de véhicule, fraude.\n• O — Operational (Impact opérationnel) : immobilisation du véhicule, perte d’une fonction de conduite ou d’aide ADAS.\n• P — Privacy (Vie privée) : fuite de données personnelles identifiables (PII, géolocalisation).\n\nChaque dimension reçoit une note : Negligible, Moderate, Major ou Severe.",
+          "title": "Décrire le dommage et justifier son impact",
+          "content": "Le scénario de dommage décrit la conséquence lorsqu’une propriété de cybersécurité est compromise. Pour le cas étudié, le dommage est une divulgation à un destinataire non autorisé. Décris qui subit la conséquence et dans quelles conditions.\n\nLes catégories d’impact abordées dans le module sont la sûreté, les conséquences financières, opérationnelles et sur la vie privée (Safety, Financial, Operational, Privacy). Relie la cotation aux critères applicables dans le projet et conserve les justifications. Lorsqu’un dommage peut toucher la sûreté, coordonne l’évaluation avec l’analyse de sûreté concernée.\n\nUne cotation reste liée au scénario et aux hypothèses utilisées. Vérifie les critères avec la documentation du projet avant de comparer les résultats de deux analyses.",
           "keyPoints": [
-            "L’impact d’un scénario de dommage est évalué selon 4 axes : Safety, Financial, Operational et Privacy (S/F/O/P).",
-            "L’axe Safety s’appuie directement sur les critères de gravité de la norme ISO 26262."
+            "Le dommage décrit une conséquence pour les parties concernées.",
+            "Documente les critères et les hypothèses de chaque impact coté."
           ]
         },
         {
           "id": "n2-tara-3",
-          "title": "Étape 3 : Scénarios de menaces (STRIDE), Arbres d’attaque & Attack Feasibility",
-          "content": "L’analyste modélise ensuite comment un attaquant peut réaliser le dommage en combinant STRIDE (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege) et des arbres d’attaque (Attack Trees — portes ET / OU).\n\nCotation de la faisabilité d’attaque (Attack Feasibility Rating — approche basée sur les potentiels d’attaque) :\n1. Elapsed Time (Temps nécessaire) : de ≤ 1 jour (0 pt) à > 6 mois (19 pts).\n2. Specialist Expertise (Expertise requise) : Profane (0 pt), Initié (3 pts), Expert (6 pts), Experts multiples (8 pts).\n3. Knowledge of the Item (Connaissance cible) : Public (0 pt), Restreint (3 pts), Confidentiel (7 pts), Strictement confidentiel (11 pts).\n4. Window of Opportunity (Fenêtre d’accès) : Illimitée à distance (0 pt), Facile (1 pt), Modérée (4 pts), Difficile/physique (10 pts).\n5. Equipment (Équipement) : Standard (0 pt), Spécialisé (4 pts), Sur-mesure (7 pts).\n\nLa somme des points détermine le niveau de faisabilité : High (très facile pour l’attaquant), Medium, Low ou Very Low.",
+          "title": "Formuler le scénario de menace et évaluer sa faisabilité",
+          "content": "Le scénario de menace décrit ce qui pourrait compromettre la propriété de l’actif. Dans le TP, c’est le relais hors contexte d’une lecture d’état. La divulgation qui pourrait en résulter est le dommage. La formulation doit rendre ce lien vérifiable.\n\nLa faisabilité s’évalue séparément de l’impact. Une approche fondée sur le potentiel d’attaque examine notamment le temps, l’expertise, la connaissance du système, la fenêtre d’opportunité et l’équipement requis. Dans un rapport, cite l’approche choisie et justifie les hypothèses à partir des interfaces et contrôles documentés.\n\nLorsque les preuves sont insuffisantes, consigne l’incertitude. Précise la vérification qui permettrait de mieux établir la faisabilité plutôt que d’extrapoler à partir d’un seul relevé.",
           "keyPoints": [
-            "Les arbres d’attaque décomposent un scénario de menace complexe en chemins élémentaires combinés par des portes ET/OU.",
-            "La faisabilité d’attaque (High à Very Low) agrège le temps, l’expertise, la connaissance de la cible, la fenêtre d’accès et l’équipement."
+            "Le scénario de menace décrit un événement pouvant compromettre l’actif.",
+            "La faisabilité et l’impact répondent à des questions distinctes."
           ]
         },
         {
           "id": "n2-tara-4",
-          "title": "Étape 4 : Matrice de risque, décisions de traitement et Cybersecurity Goals",
-          "content": "Le niveau de risque final (Risk Value de 1 à 5) croise l’Impact Rating (Negligible à Severe) et l’Attack Feasibility Rating (Very Low à High) :\n• Un impact Severe combiné à une faisabilité High produit un risque maximal de niveau 5 (inacceptable).\n\nQuatre options de traitement du risque (Risk Treatment Decision) :\n1. Réduire le risque (Reduce) : définir un Cybersecurity Goal (ex. « Garantir l’authenticité et la fraîcheur des trames de commande moteur ») traduit ensuite en exigences techniques (déploiement de SecOC AES-CMAC).\n2. Éviter le risque (Avoid) : supprimer la fonction exposée (ex. désactiver le flashage UDS à distance via Wi-Fi).\n3. Partager / Transférer le risque (Share) : encadrement contractuel ou assurance (rarement suffisant pour l’axe Safety).\n4. Accepter le risque (Retain) : uniquement pour les risques faibles (niveau 1 ou 2) avec justification formelle documentée.",
+          "title": "Relier la décision de traitement à une exigence vérifiable",
+          "content": "Utilise les résultats d’impact et de faisabilité pour établir une valeur de risque selon la méthode retenue. Documente le choix de traitement. Les options incluent notamment éviter, réduire, partager ou conserver le risque. Une suppression de la fonction exposée est un exemple d’évitement.\n\nLorsque l’équipe décide de réduire le risque, définis un objectif de cybersécurité de haut niveau et traduis-le en exigences vérifiables. Pour la passerelle, l’exigence doit couvrir le refus de la lecture hors maintenance et le maintien de l’échange prévu pendant la maintenance.\n\nAssocie chaque obligation à un essai et à un verdict. La preuve doit préciser le périmètre couvert, les observations corrélées et les situations qui restent à vérifier.",
           "keyPoints": [
-            "La valeur de risque (1 à 5) résulte du croisement matriciel entre la gravité de l’impact et la faisabilité de l’attaque.",
-            "Tout risque réduit donne naissance à un Cybersecurity Goal puis à des exigences techniques vérifiables."
+            "Consigne la méthode de cotation et la justification du traitement.",
+            "Un objectif se décline en comportement mesurable et en preuves associées."
           ]
         }
       ],
@@ -946,15 +946,15 @@ export const curriculum: CurriculumLevel[] = [
         "questions": [
           {
             "id": "n2-tara-q1",
-            "question": "Quelle est la toute première étape d’une analyse TARA selon la Clause 15 de l’ISO/SAE 21434 ?",
+            "question": "Quel travail prépare l’identification des actifs dans le cas de la passerelle étudiée ?",
             "options": [
               "Déployer immédiatement un pare-feu sur le bus LIN",
               "Définir l’item (Item Definition) en délimitant son architecture, ses frontières et ses flux de données",
               "Calculer la somme de contrôle CRC-15",
-              "Envoyer une requête UDS 0x11 ECUReset"
+              "Choisir le verdict du banc avant de définir le périmètre"
             ],
             "correctOption": 1,
-            "explanation": "On ne peut pas identifier exhaustivement les actifs et menaces sans avoir d’abord borné l’architecture et les interfaces de l’item."
+            "explanation": "La définition de l’élément étudié fournit le contexte, les interfaces et les flux utiles pour identifier les actifs."
           },
           {
             "id": "n2-tara-q2",
@@ -970,7 +970,7 @@ export const curriculum: CurriculumLevel[] = [
           },
           {
             "id": "n2-tara-q3",
-            "question": "Parmi les critères suivants, lequel intervient dans le calcul de l’Attack Feasibility Rating ?",
+            "question": "Quels critères peut-on utiliser dans une évaluation de faisabilité fondée sur le potentiel d’attaque ?",
             "options": [
               "La couleur de la carrosserie du véhicule",
               "Le temps requis, l’expertise, la connaissance de l’item, la fenêtre d’opportunité et l’équipement nécessaire",
@@ -1020,38 +1020,38 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n2-csms-1",
-          "title": "VSOC Automobile (Vehicle Security Operations Center) et télémétrie flotte",
-          "content": "Conformément à l’UNECE R155 et à la Clause 8 de l’ISO/SAE 21434, la responsabilité du constructeur ne s’arrête pas à la sortie d’usine : il doit surveiller en continu l’état de sécurité de sa flotte connectée.\n\nArchitecture d’un VSOC Automobile :\n• Collecte embarquée (IDPS — Intrusion Detection and Prevention System) : les sondes IDS sur la passerelle centrale CGW et l’IVI journalisent les anomalies (flood CAN, tentatives répétées UDS 0x27 InvalidKey, échecs de signature SecOC).\n• Remontée sécurisée vers le Cloud (TCU) : les alertes agrégées et anonymisées sont transmises via TLS mutuel au SIEM du VSOC.\n• Corrélation flotte : si 50 véhicules d’un même modèle remontent simultanément la même anomalie UDS dans une région, le VSOC détecte une campagne d’attaque coordonnée avant qu’elle ne devienne critique.",
+          "title": "VSOC · Qualifier une alerte et rapprocher les observations",
+          "content": "Un centre de surveillance de sécurité véhicule peut rapprocher les événements remontés par différents systèmes. Pour une revue, consigne la version du véhicule ou du banc, la source et les conditions de collecte. Le règlement ONU R155 couvre notamment les processus de surveillance, de détection et de réponse du CSMS dans le périmètre applicable.\n\nConstruis une chronologie avec les temps bruts et la référence temporelle. Si deux sources ont des horloges différentes, documente le décalage et son incertitude. La corrélation aide à organiser les observations et les hypothèses à vérifier.\n\nSépare l’alerte initiale, les faits établis et la cause confirmée. Le cas de la passerelle montre un refus enregistré et un événement visible en sortie. Il faut examiner la mesure et le chemin du flux avant d’attribuer l’écart.",
           "keyPoints": [
-            "Le VSOC corrèle les alertes remontées par les sondes IDPS embarquées sur l’ensemble de la flotte connectée.",
-            "La détection à l’échelle de la flotte permet d’identifier précocement une attaque zéro-day ou une campagne de vol organisée."
+            "Conserve la provenance et le contexte des observations.",
+            "Une alerte ouvre un triage. La cause demande des preuves supplémentaires."
           ]
         },
         {
           "id": "n2-csms-2",
-          "title": "Gestion des vulnérabilités (PSIRT) et réponse aux incidents",
-          "content": "Lorsqu’un chercheur en sécurité, un fournisseur ou le VSOC signale une vulnérabilité, l’équipe PSIRT (Product Security Incident Response Team) déclenche un processus normé :\n\n1. Triage et reproduction sur banc HIL : confirmation de la faille sur une réplique matérielle de l’ECU affecté.\n2. Réévaluation TARA (Impact & Feasibility) : vérification des modèles et versions logicielles (RXSWIN) exposés.\n3. Contre-mesure d’urgence et correctif : blocage temporaire côté backend ou pare-feu passerelle, suivi du déploiement d’un patch firmware signé via OTA (UNECE R156).\n4. Divulgation coordonnée (Coordinated Vulnerability Disclosure — ISO/IEC 29147) : publication d’un avis de sécurité une fois la flotte protégée.",
+          "title": "PSIRT et réponse aux incidents · Préserver, contenir et reprendre",
+          "content": "Définis qui pilote l’incident, qui maintient le produit et qui valide les essais. Un PSIRT se concentre sur les vulnérabilités du produit. Il peut coordonner la qualification et le traitement dans son périmètre. Les responsabilités concrètes doivent être établies dans l’organisation.\n\nPréserve les relevés originaux et leur contexte avant d’agir. Décris la mesure de réduction d’impact, son périmètre, la personne qui l’approuve et son retour arrière. Sur un véhicule ou un banc représentatif, tiens compte des fonctions qui doivent rester disponibles.\n\nPour la reprise, relie la décision à des essais et au suivi prévu. Dans le TP, vérifie les flux refusés et les flux légitimes autorisés dans les modes concernés, ainsi que les observations de sortie.",
           "keyPoints": [
-            "Le PSIRT coordonne le triage, la reproduction sur banc HIL, le développement du patch OTA et la communication de sécurité.",
-            "Toute nouvelle vulnérabilité majeure déclenche une réévaluation ciblée de la TARA du composant concerné."
+            "Préserve les originaux et documente le traitement réalisé sur les copies.",
+            "Fonde la reprise sur des essais et une décision consignée."
           ]
         },
         {
           "id": "n2-csms-3",
-          "title": "Le Cybersecurity Case et l’audit indépendant (Clause 14)",
-          "content": "Avant de valider la mise en production (Post-Development Release), l’ingénieur cybersécurité assemble le Cybersecurity Case (dossier d’argumentation de sécurité).\n\nContenu du Cybersecurity Case :\n• Argumentaire structuré démontrant que tous les Cybersecurity Goals issus de la TARA sont couverts.\n• Ensemble des preuves d’ingénierie (Work Products) : rapports de revue d’architecture, résultats d’analyse statique (SAST), rapports de fuzzing CAN/UDS et rapports de pentest.\n• Cybersecurity Assessment (Clause 14) : évaluation réalisée par une personne ou équipe indépendante du projet qui rend un avis formel (Acceptation, Acceptation sous conditions ou Rejet) avant l’homologation.",
+          "title": "Dossier cybersécurité · Relier incidents, décisions et preuves",
+          "content": "Un dossier d’argumentation cybersécurité relie les affirmations aux preuves sur un périmètre défini. Pour un incident, trace l’observation initiale, les hypothèses, les décisions, la mesure retenue et les essais qui vérifient ses effets.\n\nPour une revue avec recul, demande à un évaluateur suffisamment indépendant d’examiner le raisonnement et les pièces. Consigne les intérêts, les écarts, les limites du banc et les décisions restant ouvertes. Vérifie séparément les exigences d’évaluation applicables à ton projet.\n\nLe suivi CSMS associe toute action retenue à un responsable, à une preuve de clôture et à une vérification ultérieure si nécessaire. Un résultat d’essai porte sur les versions et configurations effectivement couvertes.",
           "keyPoints": [
-            "Le Cybersecurity Case rassemble l’argumentaire et toutes les preuves techniques prouvant que le véhicule est suffisamment sûr.",
-            "L’évaluation finale (Clause 14) doit être menée par un auditeur indépendant de l’équipe de développement."
+            "Trace la chaîne allant du constat jusqu’à la preuve de clôture.",
+            "La revue examine la cohérence des preuves et le périmètre qu’elles couvrent."
           ]
         },
         {
           "id": "n2-csms-4",
-          "title": "Fin de vie du véhicule (Decommissioning — Clause 13)",
-          "content": "La Clause 13 de l’ISO/SAE 21434 encadre la fin de vie d’un véhicule ou d’un calculateur remplacé en atelier :\n\n• Révocation des certificats PKI : invalider l’identité numérique du véhicule auprès des serveurs backend et OTA pour empêcher qu’un calculateur récupéré à la casse ne soit réutilisé pour usurper un véhicule légitime.\n• Effacement sécurisé (Crypto-Shredding) : suppression des clés privées dans le HSM et effacement des données personnelles de l’ancien propriétaire (contacts Bluetooth, adresses GPS, identifiants cloud).",
+          "title": "Fin de vie · Retirer les accès et traiter les données résiduelles",
+          "content": "Lors d’un retrait, d’un transfert ou d’un démantèlement, identifie les relations de confiance du composant et les accès encore reconnus. Planifie les autorisations à retirer et traite les justificatifs d’accès conformément à la politique de l’organisation. Lorsque le retrait d’une identité PKI est prévu, la révocation répond au besoin d’invalider le justificatif concerné.\n\nRecense les données et les supports restants. Adapte l’assainissement au support, à la sensibilité et aux exigences de conservation. Un relevé utile précise la décision autorisée, son exécution et la preuve de vérification. Sépare dans ce processus les pièces à préserver pour le suivi d’incident et les données à retirer.",
           "keyPoints": [
-            "Lors de la mise au rebut ou du remplacement d’un ECU, ses certificats doivent être révoqués sur le backend.",
-            "Le crypto-shredding efface les clés matérielles et les données personnelles stockées dans les calculateurs."
+            "Définis les accès à retirer, la personne responsable et la preuve attendue.",
+            "La conservation puis l’assainissement des données suivent le périmètre et la politique applicables."
           ]
         }
       ],
@@ -1060,63 +1060,63 @@ export const curriculum: CurriculumLevel[] = [
         "questions": [
           {
             "id": "n2-csms-q1",
-            "question": "Quel est le rôle principal d’un VSOC (Vehicle Security Operations Center) ?",
+            "question": "Quel rôle joue un VSOC dans le scénario étudié ?",
             "options": [
-              "Concevoir la carrosserie aérodynamique du véhicule",
-              "Surveiller en continu la télémétrie sécurité remontée par la flotte connectée afin de détecter et corréler les attaques",
-              "Remplacer les batteries usagées en concession",
-              "Fabriquer les puces HSM"
+              "Décider seul du retour en service.",
+              "Surveiller et rapprocher les observations de sécurité avant le triage.",
+              "Remplacer les mesures réalisées sur le banc.",
+              "Gérer uniquement les versions des documents."
             ],
             "correctOption": 1,
-            "explanation": "Le VSOC centralise les événements des sondes IDPS embarquées pour repérer les campagnes d’attaque à l’échelle de la flotte."
+            "explanation": "La surveillance permet de repérer des écarts. Le triage et l’analyse des sources étayent la suite."
           },
           {
             "id": "n2-csms-q2",
-            "question": "Quel document rassemble l’ensemble de l’argumentaire et des preuves techniques (TARA, tests, pentests) avant la mise sur le marché ?",
+            "question": "Quel dossier relie les affirmations de cybersécurité et les preuves qui les soutiennent ?",
             "options": [
-              "Le manuel d’utilisation conducteur",
-              "Le Cybersecurity Case",
-              "Le ticket de contrôle technique",
-              "Le schéma de câblage de l’autoradio"
+              "Un inventaire des adresses réseau.",
+              "Le dossier d’argumentation cybersécurité, ou Cybersecurity Case.",
+              "La liste des alertes non triées.",
+              "Le catalogue des outils de validation."
             ],
             "correctOption": 1,
-            "explanation": "Le Cybersecurity Case apporte la démonstration structurée et vérifiable que les objectifs de sécurité sont atteints."
+            "explanation": "Le dossier d’argumentation relie les affirmations, les résultats d’essai et leur périmètre."
           },
           {
             "id": "n2-csms-q3",
-            "question": "Quelle exigence d’indépendance impose la Clause 14 (Cybersecurity Assessment) de l’ISO/SAE 21434 ?",
+            "question": "Quelle pratique aide à prendre du recul lors de la revue des preuves ?",
             "options": [
-              "L’évaluation finale doit être menée par une équipe indépendante des développeurs du projet",
-              "L’évaluation doit être faite uniquement par le stagiaire qui a écrit le code",
-              "Aucune preuve écrite n’est requise",
-              "L’évaluation a lieu 5 ans après la fin de vente du véhicule"
+              "Faire examiner les preuves et leurs limites par un évaluateur suffisamment indépendant.",
+              "Faire valider la conclusion avant de collecter les pièces.",
+              "Ignorer les écarts encore ouverts.",
+              "Confondre les résultats de revue et les observations du banc."
             ],
             "correctOption": 0,
-            "explanation": "L’indépendance de l’évaluateur garantit l’objectivité du jugement avant l’approbation de mise en production."
+            "explanation": "L’indépendance de la revue aide à examiner les hypothèses, le périmètre et la cohérence des preuves."
           },
           {
             "id": "n2-csms-q4",
-            "question": "Pourquoi faut-il révoquer les certificats PKI d’un ECU récupéré sur un véhicule accidenté ou mis au rebut ?",
+            "question": "Quel est le but de la révocation d’un justificatif PKI lorsque l’identité d’un composant est retirée ?",
             "options": [
-              "Pour économiser de l’espace disque sur le PC de diagnostic",
-              "Pour empêcher qu’un attaquant n’extrait les identifiants cryptographiques de l’ECU afin d’usurper un véhicule auprès du backend",
-              "Pour augmenter la vitesse du bus CAN-FD",
-              "Pour réactiver le port JTAG"
+              "Modifier les horodatages des journaux.",
+              "Faire en sorte que le justificatif retiré ne soit plus reconnu selon la politique de confiance.",
+              "Effacer automatiquement toutes les données du composant.",
+              "Clore les essais de reprise."
             ],
             "correctOption": 1,
-            "explanation": "La révocation PKI et l’effacement des clés (Clause 13) évitent la réutilisation frauduleuse de calculateurs d’occasion."
+            "explanation": "La révocation concerne le justificatif de confiance. Le traitement des données et les preuves de retrait font l’objet d’actions distinctes."
           },
           {
             "id": "n2-csms-q5",
-            "question": "Quelle équipe gère la réception, le triage et la coordination des correctifs lors de la découverte d’une faille produit ?",
+            "question": "Quelle équipe se concentre sur la réception, la qualification et le traitement des vulnérabilités du produit ?",
             "options": [
-              "Le PSIRT (Product Security Incident Response Team)",
-              "Le service marketing",
-              "L’atelier de peinture",
-              "Le contrôleur DMA"
+              "Le PSIRT, Product Security Incident Response Team.",
+              "L’équipe responsable du planning de fabrication.",
+              "Le support clientèle seul.",
+              "L’équipe chargée du matériel de mesure uniquement."
             ],
             "correctOption": 0,
-            "explanation": "Le PSIRT pilote la réponse technique et la divulgation coordonnée des vulnérabilités affectant les véhicules."
+            "explanation": "Le PSIRT se concentre sur les risques liés aux vulnérabilités des produits et coordonne leur traitement dans son périmètre."
           }
         ]
       }
@@ -1135,18 +1135,18 @@ export const curriculum: CurriculumLevel[] = [
         level: 3,
         levelLabel: "Intermédiaire",
         title: "Linux embarqué",
-        description: "Explorer processus, permissions, services et journaux d’un système embarqué.",
+        description: "Recouper les services, les journaux et les états d’interface pour produire un diagnostic Linux reproductible.",
         estimatedMinutes: 55,
         recommendedPrerequisites: ["n2-tara"],
         lessons: [
-          lesson("n3-linux-l1", "Processus et services", "Sur Linux embarqué, un service peut gérer CAN, diagnostic ou télématique. `ps`, `systemctl` et les journaux aident à comprendre le comportement sans modifier le système.", ["Observer avant d’agir.", "Principe du moindre privilège.", "Conserver les journaux."]),
-          lesson("n3-linux-l2", "Permissions et fichiers", "Les permissions Unix, les capabilities et les comptes de service limitent l’impact d’un processus compromis. Une clé stockée en clair dans `/etc` mérite une analyse et une remédiation.", ["Permissions minimales.", "Secrets hors du code.", "Séparer comptes et fonctions."]),
-          lesson("n3-linux-l3", "Durcissement", "Un durcissement peut désactiver les services inutiles, limiter le réseau, activer une politique MAC et surveiller les anomalies. Chaque changement doit être testé sur une image de laboratoire.", ["Image reproductible.", "Mesurer l’impact.", "Prévoir un retour arrière."]),
+          lesson("n3-linux-l1", "Services, interfaces et journaux", "Un relevé d’interface décrit un état à un instant donné. Le journal peut indiquer quelle interface un service a sélectionnée et quand il a ouvert une mesure. La capture décrit le trafic observé sur ce périmètre.\n\nPour comparer les pièces, conserve le nom de l’interface, le démarrage, la base de temps et les filtres. Une interface vcan permet d’observer des échanges CAN virtuels sur un banc sans contrôleur CAN physique. L’absence d’une trame dans un fichier appelle d’abord la vérification du périmètre mesuré.", ["Repère l’interface réellement observée.", "Sépare état instantané, activité du service et trafic capturé.", "Vérifie que les horodatages sont comparables."]),
+          lesson("n3-linux-l2", "Permissions et identité du service", "Documente le compte du service et les accès nécessaires aux fichiers, interfaces et journaux. Dans systemd, les paramètres d’exécution peuvent définir l’identité du processus et borner ses privilèges.\n\nAvant de modifier ces droits, reproduis le problème sur le banc et relève les refus d’accès pertinents. Une interface visible dans un relevé système ne prouve pas qu’un service donné l’utilise ou qu’il possède tous les accès requis.", ["Vérifie les droits effectifs du processus.", "Applique le moindre privilège.", "Associe tout refus d’accès à une trace et à une opération précise."]),
+          lesson("n3-linux-l3", "Diagnostiquer puis vérifier un changement", "Décris un fait, une hypothèse et une mesure qui permettrait de l’examiner. Dans le scénario, le plan et le journal nomment deux interfaces différentes. Le prochain essai doit observer l’interface attendue pendant une nouvelle exécution documentée.\n\nSi une correction est nécessaire, vérifie sur un banc représentatif que le service remplit toujours ses fonctions. Conserve la configuration initiale, le résultat de l’essai et les conditions de retour arrière.", ["Limite chaque verdict au périmètre mesuré.", "Teste le comportement attendu et les régressions sur le banc.", "Consigne les versions et la prochaine observation."]),
         ],
         quiz: quiz("n3-linux", [
-          ["Quel outil aide à voir les processus ?", ["ps", "candump uniquement", "git"], 0, "ps affiche les processus en cours."],
-          ["Quel principe réduit l’impact d’un service compromis ?", ["Moindre privilège", "Mot de passe partagé", "Droits root partout"], 0, "Le service ne doit disposer que des droits nécessaires."],
-          ["Où tester un durcissement ?", ["Sur une image de laboratoire", "Directement en production", "Sur un véhicule inconnu"], 0, "Le laboratoire permet une validation contrôlée."],
+          ["Le journal indique vcan1, tandis que le banc attend le flux sur vcan0. Quel constat est établi ?", ["Le périmètre de la capture diffère du plan.", "Le contrôleur physique est en panne.", "Le flux est absent de tous les réseaux."], 0, "Le journal décrit l’interface sélectionnée. La présence du flux sur vcan0 reste à mesurer."],
+          ["Quel principe appliquer au compte du service ?", ["Accorder seulement les droits nécessaires à ses opérations.", "Utiliser un compte partagé pour tous les services.", "Accorder les droits root pour tout diagnostic."], 0, "Le moindre privilège limite les droits aux opérations nécessaires."],
+          ["Quelle observation permet de vérifier la présence du flux ?", ["Observer l’interface attendue pendant une nouvelle exécution documentée.", "Relever uniquement son état après le test.", "Relire uniquement la capture de l’autre interface."], 0, "La mesure doit couvrir l’interface, le moment et le flux pertinents."],
         ]),
       },
       {
@@ -1154,37 +1154,37 @@ export const curriculum: CurriculumLevel[] = [
         level: 3,
         levelLabel: "Intermédiaire",
         title: "SocketCAN et can-utils",
-        description: "Créer une interface virtuelle et observer un trafic CAN de test.",
+        description: "Vérifier le périmètre d’une capture CAN sur Linux et expliquer les décisions de filtrage.",
         estimatedMinutes: 60,
         recommendedPrerequisites: ["n3-linux"],
         lessons: [
-          lesson("n3-socket-l1", "Interface vcan", "SocketCAN expose CAN via l’API réseau Linux. Une interface `vcan0` permet de tester sans matériel : `ip link add dev vcan0 type vcan`, puis `ip link set vcan0 up`.", ["vcan ne transmet pas sur un bus physique.", "Documenter les commandes.", "Nettoyer l’interface après le test."]),
-          lesson("n3-socket-l2", "Observer et émettre", "`candump vcan0` observe les trames et `cansend vcan0 123#DEADBEEF` injecte dans le bus virtuel. Ces commandes restent dangereuses hors environnement de test autorisé.", ["Observer d’abord.", "Vérifier interface et périmètre.", "Comparer traces avant/après."]),
-          lesson("n3-socket-l3", "Automatiser avec Python", "python-can fournit une abstraction de bus et permet de construire des tests reproductibles. Un script peut filtrer l’ID 0x180 et vérifier la présence d’un octet sans envoyer de trafic.", ["Filtrer les messages.", "Écrire des tests déterministes.", "Limiter durée et volume."]),
+          lesson("n3-socket-l1", "Délimiter l’observation SocketCAN", "SocketCAN expose les interfaces CAN via la pile réseau de Linux. Une interface vcan permet d’observer des échanges virtuels sur un banc sans contrôleur CAN physique. Pour reproduire la mesure, indique le nom de l’interface et la fenêtre de capture.\n\nVérifie les limites du banc. Une trace virtuelle documente les événements observés par le logiciel. Une conclusion concernant le bus électrique demande des mesures sur le matériel pertinent.", ["Identifie l’interface et le type de banc.", "Distingue échanges virtuels et mesures électriques.", "Documente le début et la fin de la mesure."]),
+          lesson("n3-socket-l2", "Comprendre les masques d’identifiant et les indicateurs", "Un filtre SocketCAN compare les bits sélectionnés par son masque. Le masque CAN standard portant sur onze bits peut aussi retenir une trame étendue dont les onze bits de poids faible correspondent.\n\nPour distinguer les deux formats et sélectionner les trames de données, le filtre de cet exercice compare aussi les indicateurs EFF et RTR. Applique ensuite le filtre dans le périmètre temporel et sur l’interface attendue.", ["Compare uniquement les bits désignés par le masque.", "EFF distingue les formats et RTR distingue ici données et requête distante.", "Les bornes temporelles sont une règle distincte du filtre du socket."]),
+          lesson("n3-socket-l3", "Tester une sélection hors ligne", "Conserve la capture originale, le plan de mesure et la règle de sélection. Sur une trace d’essai, définis un cas à conserver et un cas à exclure pour chaque critère. Vérifie notamment les bornes de la fenêtre.\n\nDans un rapport, sépare une exclusion par filtre, une autre interface et un temps hors fenêtre. En cas d’absence dans le résultat, remonte à la trace originale et indique les critères qui définissent le périmètre.", ["Documente l’interface, le filtre et les bornes.", "Teste le début inclus et la fin exclue du scénario.", "Préserve la capture originale et justifie les exclusions."]),
         ],
         quiz: quiz("n3-socket", [
-          ["Que fournit vcan0 ?", ["Un bus CAN virtuel", "Une interface physique garantie", "Un tunnel Internet"], 0, "vcan est destiné aux tests sans matériel CAN."],
-          ["Quelle commande observe un bus ?", ["candump", "rm -rf", "passwd"], 0, "candump affiche les trames reçues."],
-          ["Pourquoi automatiser les tests ?", ["Pour les rendre reproductibles", "Pour supprimer les contrôles", "Pour contourner l’autorisation"], 0, "La reproductibilité améliore la qualité des validations."],
+          ["Quel périmètre peut couvrir une interface vcan ?", ["Les échanges CAN virtuels du banc.", "Les niveaux électriques du bus physique.", "Les données de toutes les interfaces sans distinction."], 0, "Une interface vcan est virtuelle. L’observation se rapporte à l’interface et au banc concernés."],
+          ["Pourquoi inclure les bits EFF et RTR dans le masque strict du TP ?", ["Pour distinguer le format et le type de trame, en plus de l’identifiant.", "Pour choisir une date de fin.", "Pour convertir la charge utile."], 0, "Les bits comparés par le masque permettent d’inclure le format standard et le type données dans la sélection."],
+          ["Comment expliquer une trame sur la borne de fin exclue ?", ["Elle est hors fenêtre même si le filtre d’identifiant correspond.", "Elle est retenue si elle porte l’identifiant attendu.", "Elle détermine automatiquement le début de la capture."], 0, "La fenêtre du TP est semi-ouverte. La borne de fin est exclue."],
         ]),
       },
       {
         id: "n3-attacks",
         level: 3,
         levelLabel: "Intermédiaire",
-        title: "Sniffing, replay, spoofing, DoS et fuzzing UDS",
-        description: "Reconnaître les attaques réseau véhicule et leurs mesures défensives.",
+        title: "Analyser les anomalies sur un réseau CAN",
+        description: "Établir un constat à partir d’une capture, évaluer les limites de la mesure et choisir la preuve suivante.",
         estimatedMinutes: 75,
         recommendedPrerequisites: ["n3-socketcan"],
         lessons: [
-          lesson("n3-attacks-l1", "Observer et rejouer", "Le sniffing collecte des trames ; le replay réutilise une séquence enregistrée. Un compteur, un freshness value ou une authentification peuvent réduire le risque de rejeu.", ["Observation ≠ modification.", "Identifier la fraîcheur.", "Tester seulement en simulation."]),
-          lesson("n3-attacks-l2", "Spoofing et DoS", "Le spoofing fabrique un message qui semble provenir d’un émetteur légitime. Un DoS sature ou perturbe la disponibilité. Les contrôles incluent filtrage, rate limiting, IDS et conception robuste.", ["Vérifier cohérence et fréquence.", "Surveiller la charge du bus.", "Préserver la sécurité fonctionnelle."]),
-          lesson("n3-attacks-l3", "Fuzzing UDS", "Le fuzzing envoie des entrées invalides générées dans un ECU virtuel pour observer les réponses négatives, crashs ou délais. Les cas doivent être bornés, journalisés et réinitialisables.", ["Entrées bornées.", "Réponses attendues.", "Pas de test non autorisé."]),
+          lesson("n3-attacks-l1", "Mesurer un écart de périodicité", "Commence par une référence écrite pour le mode de fonctionnement observé. Sur un même point de mesure et une même base de temps, soustrais l’horodatage précédent de l’horodatage courant pour le message étudié. Sur un banc fictif, un intervalle de 40 ms dépasse de 18 ms la borne haute d’une exigence de 20 ± 2 ms. Ce calcul porte sur les enregistrements reçus par l’outil. Une perte de capture peut produire le même intervalle visible. Documente l’interface, le filtre, la fenêtre et les éventuels compteurs de pertes avant de rechercher la cause.", ["Expliciter le mode et la tolérance.", "Citer les deux horodatages et montrer le calcul.", "Contrôler les limites de la capture."]),
+          lesson("n3-attacks-l2", "Corréler deux points de mesure", "Chaque collecteur produit ses propres enregistrements. Deux lignes peuvent correspondre à une même observation recopiée, à une émission vue en deux points ou à deux émissions distinctes. Commence par identifier les segments, les filtres et la provenance de chaque horodatage. Un horodatage logiciel et un horodatage matériel peuvent correspondre à des instants différents de la chaîne de réception. Pour comparer les instants, établis une base commune et estime son incertitude. Si elle est inconnue, précise quels événements sont ordonnés à l’intérieur de chaque fichier et quelles conclusions restent ouvertes entre fichiers.", ["Tracer l’origine de chaque relevé.", "Vérifier le type d’horodatage et la synchronisation.", "Distinguer une ligne collectée et une émission sur le bus."]),
+          lesson("n3-attacks-l3", "Vérifier une valeur et documenter le constat", "Pour une valeur décodée hors plage, relève le signal, son unité et la version du DBC utilisée. Vérifie que la règle de plausibilité s’applique dans le mode observé. Pour évaluer un impact fonctionnel, cherche une mesure indépendante de la fonction ou un journal lié à la même fenêtre. Dans ton compte rendu, indique les pièces exploitées, le constat chiffré, les hypothèses encore ouvertes et la preuve nécessaire pour les départager. Ajoute ce que la nouvelle mesure devrait montrer pour changer ton verdict.", ["Confirmer le mode, le DBC et l’unité.", "Étayer l’impact avec une observation indépendante.", "Formuler une vérification qui peut départager les hypothèses."]),
         ],
         quiz: quiz("n3-attacks", [
-          ["Quelle défense aide contre le replay ?", ["Un mécanisme de fraîcheur", "Un écran plus grand", "Un câble plus court uniquement"], 0, "Compteur, nonce ou freshness value peuvent détecter une répétition."],
-          ["Quel est l’objectif d’un IDS CAN ?", ["Détecter des comportements anormaux", "Changer les pneus", "Compiler Linux"], 0, "Un IDS observe et signale les anomalies."],
-          ["Un fuzzing responsable doit être…", ["Borné et isolé", "Illimité sur un véhicule réel", "Sans journal"], 0, "Le cadre protège le système et rend le résultat exploitable."],
+          ["Deux enregistrements successifs apparaissent à 20 et 60 ms. La référence est de 20 ± 2 ms. Quel constat est établi ?", ["L’intervalle observé de 40 ms dépasse la limite haute de 22 ms.", "La fonction était indisponible pendant 40 ms.", "L’intervalle observé vaut 20 ms."], 0, "60 − 20 = 40 ms. L’écart est établi dans le relevé utilisé."],
+          ["Que faut-il pour comparer précisément les temps de deux collecteurs ?", ["Connaître l’origine des horodatages, leur synchronisation et l’incertitude.", "Vérifier uniquement le nom du fichier.", "Trouver deux lignes contenant le même identifiant."], 0, "La comparaison des instants s’appuie sur une base temporelle commune et une incertitude connue."],
+          ["Quelle vérification est pertinente après une valeur décodée hors plage ?", ["Confirmer le mode et le DBC, puis rechercher une mesure indépendante du signal.", "Déduire l’état mécanique de la seule sortie du décodeur.", "Attribuer l’écart à un émetteur à partir de la valeur seule."], 0, "Le contexte et la mesure indépendante aident à distinguer un problème de décodage d’un écart physique."],
         ]),
       },
     ],
@@ -1200,8 +1200,8 @@ export const curriculum: CurriculumLevel[] = [
       "id": "n4-interfaces",
       "level": 4,
       "levelLabel": "Niveau 4",
-      "title": "Interfaces Matérielles : UART, JTAG, SWD & Extraction SPI",
-      "description": "Identification des ports de débogage sur carte électronique (PCB), accès console série UART/U-Boot, sondes JTAG/SWD (OpenOCD) et dump direct de mémoires Flash SPI.",
+      "title": "Interfaces de maintenance ECU · UART, JTAG et SWD",
+      "description": "Établir une politique d’accès selon l’état du calculateur et vérifier les preuves sur une version candidate.",
       "estimatedMinutes": 75,
       "recommendedPrerequisites": [
         "n1-architecture-ee",
@@ -1210,38 +1210,42 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n4-if-1",
-          "title": "Reconnaissance physique d’un PCB automobile et repérage des broches",
-          "content": "Lors de l’audit matériel d’un ECU ouvert sur banc d’essai, la première phase consiste à cartographier les composants et les points de test (Test Pads / connecteurs non peuplés) :\n\n• Identification des puces principales : lecture des références laser sur les boîtiers QFP/BGA (MCU principal NXP/STM32/AURIX, SoC multimédia, transceiver CAN TJA1042, mémoire Flash SPI Winbond 25Q128).\n• Mesures hors tension au multimètre (mode continuité) : repérage du plan de masse (GND relié au blindage métallique) et des rails d’alimentation (3,3 V et 5 V).\n• Analyse sous tension (oscilloscope / analyseur logique) : observation des trames de démarrage sur les pastilles suspectes pour distinguer un signal UART (impulsions 3,3 V à 115200 bauds) d’une horloge SPI ou SWD.",
+          "title": "Cartographier les fonctions de maintenance",
+          "content": "Commence par l’inventaire du calculateur. Un UART transporte des données série et peut servir à la journalisation ou à une console selon le logiciel. Sur les composants qui les prennent en charge, JTAG et SWD peuvent servir de transports vers le port de débogage CoreSight. Les droits disponibles dépendent du composant, de sa configuration et de son état. Dans l’inventaire, consigne la révision matérielle, la version logicielle, la fonction, le besoin métier et le responsable. Par exemple, une référence au schéma établit la présence d’un port et le rapport de validation documente ses droits effectifs.",
           "keyPoints": [
-            "La cartographie des puces (MCU, transceiver, Flash externe) révèle l’architecture interne exacte du calculateur.",
-            "Le repérage de GND au multimètre et l’observation des signaux au démarrage permettent d’identifier UART, SWD et SPI sans schéma."
+            "Distinguer le transport, la fonction et le droit accordé.",
+            "Relier chaque interface à un besoin documenté.",
+            "Identifier précisément le calculateur couvert par la preuve."
           ]
         },
         {
           "id": "n4-if-2",
-          "title": "Console série UART et accès au bootloader U-Boot",
-          "content": "L’interface UART (Universal Asynchronous Receiver-Transmitter — broches TX, RX, GND) est très fréquemment présente sur les unités d’infotainment (IVI) et les passerelles exécutant Linux ou QNX.\n\nExploitation sur banc avec adaptateur USB-TTL 3,3 V :\n• Paramètres usuels : 115200 bauds, 8 bits de données, pas de parité, 1 bit d’arrêt (8N1).\n• Interception du démarrage : l’appui sur une touche durant les premières secondes permet souvent d’interrompre le bootloader U-Boot (Hit any key to stop autoboot).\n• Élévation de privilèges sur banc : depuis l’invite U-Boot, la modification de la variable d’environnement bootargs (ajout de init=/bin/sh) démarre le noyau Linux directement avec un shell root sur la console série.",
+          "title": "Évaluer la politique d’une liaison UART",
+          "content": "Une même liaison série peut transporter des journaux au démarrage et être utilisée par une autre fonction après l’initialisation. Décris séparément ce qui peut sortir du calculateur et ce que le logiciel accepte en entrée, avec les états où chacun de ces comportements s’applique. Dans un scénario de production avec journalisation seule, deux résultats sont attendus. Les journaux prévus sont disponibles et la réception interactive est refusée. Si le rapport ne couvre que les journaux, demande la preuve du deuxième comportement sur la version visée.",
           "keyPoints": [
-            "Il faut toujours vérifier le niveau logique (3,3 V vs 1,8 V) avant de brancher un adaptateur USB-UART afin de ne pas endommager le SoC.",
-            "Un bootloader U-Boot non verrouillé permet d’injecter init=/bin/sh dans bootargs pour obtenir un accès root."
+            "Documenter séparément sortie et entrée.",
+            "Couvrir les phases pertinentes du démarrage et du fonctionnement.",
+            "Rattacher le résultat à l’état, à la version et à l’exigence."
           ]
         },
         {
           "id": "n4-if-3",
-          "title": "Débogage bas niveau : JTAG (IEEE 1149.1) et ARM SWD avec OpenOCD",
-          "content": "Pour les microcontrôleurs temps réel (ARM Cortex-M4/M7, Cortex-R5), les constructeurs utilisent les interfaces de débogage matériel :\n• JTAG (4 ou 5 broches : TDI, TDO, TCK, TMS, TRST) : bus standardisé permettant le contrôle complet du CPU et des tests boundary-scan.\n• SWD (Serial Wire Debug — 2 broches : SWDIO, SWCLK) : alternative ARM plus compacte offrant les mêmes capacités de lecture/écriture mémoire.\n\nUtilisation d’OpenOCD + GDB sur banc :\nLorsqu’un calculateur de pré-série ou mal durci laisse le port SWD ouvert, une sonde ST-Link ou J-Link pilotée par OpenOCD permet d’exécuter dump_image firmware.bin 0x08000000 0x100000 pour extraire l’intégralité de la mémoire Flash interne.",
+          "title": "Définir les droits JTAG et SWD selon l’état du produit",
+          "content": "Pour chaque état, écris une règle d’accès et son critère d’acceptation. Dans un exemple fictif, l’équipe habilitée dispose d’un accès en développement, la production refuse tout débogage et la maintenance ouvre un accès approuvé qui se termine avec la session. Le modèle CoreSight aide à décrire le port de débogage. La documentation de la référence retenue donne les mécanismes effectivement disponibles. STMicroelectronics documente par exemple l’authentification de débogage sur certaines familles STM32, avec des services conditionnés par l’état du produit. Utilise un résultat d’essai pour confirmer chaque droit, notamment après redémarrage et après clôture d’une session.",
           "keyPoints": [
-            "SWD n’utilise que deux signaux (SWDIO et SWCLK) pour contrôler intégralement un processeur ARM Cortex-M.",
-            "OpenOCD couplé à GDB permet de figer le processeur, lire les registres et dumper la mémoire Flash interne."
+            "Identifier qui peut accéder à quelles fonctions et pendant combien de temps.",
+            "Confirmer les mécanismes dans le manuel du composant.",
+            "Vérifier les transitions où les droits doivent changer."
           ]
         },
         {
           "id": "n4-if-4",
-          "title": "Extraction directe de mémoire Flash SPI (Chip-Off & Pince SOIC-8)",
-          "content": "Lorsque le microcontrôleur verrouille ses ports JTAG/SWD mais stocke son système de fichiers ou ses tables de configuration dans une mémoire Flash SPI externe (boîtier SOIC-8 ou WSON-8), il est possible de lire directement la puce :\n\n• Lecture In-Circuit (pince SOIC-8) : maintien du MCU principal en état RESET (broche NRST à la masse) afin qu’il libère le bus SPI, puis lecture avec un programmeur CH341A ou Tigard via l’outil flashrom.\n• Lecture Chip-Off : dessoudage à air chaud de la mémoire Flash et placement sur un adaptateur ZIF pour garantir une lecture propre sans conflit électrique.\n• Bonne pratique : effectuer systématiquement deux lectures consécutives et comparer leurs empreintes SHA-256 pour vérifier l’absence d’erreur de lecture.",
+          "title": "Justifier une décision sur la version candidate",
+          "content": "Relis la matrice et vérifie si la preuve couvre le bon état du calculateur, le bon matériel, la bonne version logicielle et tous les comportements exigés. Un rapport qui confirme une règle dans le périmètre prévu permet de la déclarer conforme. Une observation contraire établit un écart. Une version inconnue ou un essai omis laisse la vérification incomplète. Dans le compte rendu, écris une phrase par décision. Nomme le critère et le rapport, précise le comportement constaté, puis indique le propriétaire de la correction ou la mesure à refaire.",
           "keyPoints": [
-            "Maintenir le MCU principal en RESET évite les conflits de bus lors d’une lecture SPI avec pince SOIC-8.",
-            "Comparer le hash SHA-256 de deux dumps successifs garantit l’intégrité de l’image extraite."
+            "Comparer la cible d’essai à la version candidate.",
+            "Distinguer conformité, écart établi et couverture incomplète.",
+            "Formuler une décision justifiée et une action de suivi."
           ]
         }
       ],
@@ -1250,63 +1254,58 @@ export const curriculum: CurriculumLevel[] = [
         "questions": [
           {
             "id": "n4-if-q1",
-            "question": "Quelles sont les deux lignes de signal essentielles du protocole de débogage ARM SWD (Serial Wire Debug) ?",
+            "question": "Quels éléments permettent d’établir les droits effectifs d’une interface ?",
             "options": [
-              "CAN_H et CAN_L",
-              "SWDIO et SWCLK",
-              "MOSI et MISO",
-              "TX et RX"
+              "Le nom du connecteur.",
+              "La politique de l’état visé et une preuve sur la référence et la version mesurées.",
+              "La disponibilité d’une sonde dans l’atelier."
             ],
             "correctOption": 1,
-            "explanation": "ARM SWD remplace les 4 broches JTAG par deux signaux bidirectionnels/horloge : SWDIO et SWCLK."
+            "explanation": "La politique définit les droits attendus et l’essai confirme leur application sur la cible."
           },
           {
             "id": "n4-if-q2",
-            "question": "Quelle commande OpenOCD permet d’extraire 1 Mo (0x100000) de mémoire Flash à partir de l’adresse 0x08000000 ?",
+            "question": "Le rapport ne couvre que la sortie des journaux. Que manque-t-il pour valider une liaison UART prévue pour la journalisation seule ?",
             "options": [
-              "candump vcan0",
-              "dump_image firmware.bin 0x08000000 0x100000",
-              "ip link set up",
-              "isotprecv -s 7E0"
+              "Le nombre de lignes affichées.",
+              "Une vérification du refus des entrées interactives dans l’état et sur la version attendus.",
+              "Une mesure sur une version précédente."
             ],
             "correctOption": 1,
-            "explanation": "La commande OpenOCD dump_image lit une plage d’adresses mémoire du processeur cible et l’enregistre dans un fichier binaire."
+            "explanation": "Le verdict exige une preuve pour les deux directions prévues dans le critère."
           },
           {
             "id": "n4-if-q3",
-            "question": "Pourquoi maintient-on généralement le microcontrôleur principal en état RESET lors d’une lecture SPI In-Circuit avec une pince SOIC-8 ?",
+            "question": "Quelle observation vérifie la fermeture prévue après la maintenance ?",
             "options": [
-              "Pour augmenter la tension à 24 V",
-              "Pour placer les broches SPI du MCU en haute impédance et éviter tout conflit sur le bus pendant la lecture",
-              "Pour formater automatiquement la puce",
-              "Pour activer le Bluetooth"
+              "Un refus constaté uniquement avant la session.",
+              "Un refus constaté après la clôture de la session sur la version candidate.",
+              "Une autorisation durant la session approuvée."
             ],
             "correctOption": 1,
-            "explanation": "En maintenant NRST à la masse, le MCU reste figé et ne tente pas d’accéder à la Flash en même temps que le programmeur."
+            "explanation": "L’observation après la clôture couvre la transition exigée."
           },
           {
             "id": "n4-if-q4",
-            "question": "Comment vérifier l’intégrité d’un dump binaire extrait d’une mémoire Flash SPI ?",
+            "question": "Une preuve requiert la révision D2. Le rapport ne précise aucune révision. Quel verdict est justifié ?",
             "options": [
-              "En ouvrant le fichier dans un traitement de texte",
-              "En réalisant deux extractions successives et en vérifiant que leurs empreintes SHA-256 sont strictement identiques",
-              "En mesurant la résistance de terminaison CAN",
-              "En renommant le fichier en .pdf"
+              "Écart d’accès établi.",
+              "Vérification incomplète.",
+              "Conformité de la révision D2."
             ],
             "correctOption": 1,
-            "explanation": "Un mauvais contact de pince provoque des bits erronés : deux dumps identiques au bit près (même SHA-256) confirment la fiabilité de la lecture."
+            "explanation": "La couverture de D2 doit être confirmée par l’identification du matériel ou une nouvelle mesure."
           },
           {
             "id": "n4-if-q5",
-            "question": "Quel paramètre U-Boot permet souvent d’obtenir un shell root sur une console UART non sécurisée ?",
+            "question": "L’accès reste autorisé après la clôture alors que la règle exige un refus immédiat. Que doit retenir la revue ?",
             "options": [
-              "Ajouter init=/bin/sh à la variable d’environnement bootargs",
-              "Changer l’adresse MAC Ethernet",
-              "Activer le bit BRS du CAN-FD",
-              "Supprimer la table de partitions"
+              "Un écart établi sur la fermeture de l’accès.",
+              "Une conformité puisque la session a commencé avec une autorisation.",
+              "Une vérification incomplète du comportement de fermeture."
             ],
             "correctOption": 0,
-            "explanation": "Passer init=/bin/sh au noyau Linux via bootargs remplace le processus d’initialisation standard par un shell administrateur."
+            "explanation": "L’observation après clôture suffit à établir l’écart par rapport au critère."
           }
         ]
       }
@@ -1315,8 +1314,8 @@ export const curriculum: CurriculumLevel[] = [
       "id": "n4-firmware",
       "level": 4,
       "levelLabel": "Niveau 4",
-      "title": "Extraction & Reverse Engineering de Firmware ECU (Binwalk & Ghidra)",
-      "description": "Analyse statique des images binaires embarquées : décompression de systèmes de fichiers avec Binwalk, cartographie mémoire ARM Cortex-M dans Ghidra et rétro-ingénierie de l’algorithme UDS 0x27.",
+      "title": "Revue d’une livraison de firmware ECU",
+      "description": "Comparer une image, son manifeste et sa SBOM pour prendre une décision sur une livraison.",
       "estimatedMinutes": 85,
       "recommendedPrerequisites": [
         "n4-interfaces"
@@ -1324,38 +1323,42 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n4-fw-1",
-          "title": "Analyse d’entropie et extraction de partitions avec Binwalk",
-          "content": "Avant de désassembler un binaire inconnu (firmware.bin), il faut identifier sa structure interne (en-têtes, noyau compressé, système de fichiers SquashFS/UBIFS, zones chiffrées) :\n\n• Analyse des signatures : binwalk firmware.bin repère les nombres magiques (Magic Bytes) des compressions LZMA/Gzip, des certificats X.509 et des partitions.\n• Extraction automatique : binwalk -e firmware.bin extrait l’arborescence Linux complète (/etc/shadow, scripts de démarrage rcS, démons UDS/DoIP, clés privées oubliées).\n• Graphique d’entropie (binwalk -E) : une entropie plate proche de 1.0 sur l’ensemble du fichier indique un firmware chiffré ou compressé ; une entropie variable (0.4 à 0.7) signale du code machine en clair prêt à être désassemblé.",
+          "title": "Identifier les pièces d’une livraison",
+          "content": "Une livraison peut inclure l’image destinée au calculateur, un manifeste associé, des preuves de validation et une nomenclature logicielle. La revue commence par le lien entre les pièces. Relève le nom du fichier, l’identifiant de build, la version de la livraison et la cible matérielle, puis note la provenance de chaque document. Uptane décrit des métadonnées d’image qui peuvent contenir le nom, la taille et les empreintes de l’image. Dans notre exercice, le manifeste simplifié sert de référence pour la comparaison. Si plusieurs fichiers partagent le même nom, conserve leur identifiant de build et leur empreinte pour lever l’ambiguïté.",
           "keyPoints": [
-            "L’analyse d’entropie (binwalk -E) permet de distinguer immédiatement un firmware chiffré d’un binaire en clair.",
-            "L’extraction de systèmes de fichiers embarqués révèle fréquemment des scripts de service, des configurations réseau et des secrets."
+            "Distinguer l’image, le manifeste et les rapports.",
+            "Comparer les identifiants entre documents.",
+            "Tracer la provenance et la cible de la livraison."
           ]
         },
         {
           "id": "n4-fw-2",
-          "title": "Cartographie mémoire ARM Cortex-M et table des vecteurs dans Ghidra",
-          "content": "Contrairement à un exécutable ELF Linux, un firmware bare-metal ou RTOS (ex. STM32) est un binaire brut dépourvu de symboles. Pour l’importer correctement dans Ghidra :\n\n1. Sélectionner l’architecture : ARM:LE:32:Cortex (mode Thumb-2).\n2. Renseigner l’adresse de base Flash (Base Address) : typiquement 0x08000000 sur STM32 ou 0x00000000 sur NXP S32K.\n3. Lire la table des vecteurs d’interruption (les deux premiers mots de 32 bits en little-endian au début de la Flash) :\n   • Mot 0 (0x08000000) : adresse initiale du pointeur de pile (Initial Stack Pointer — SP, ex. 0x20020000 en SRAM).\n   • Mot 1 (0x08000004) : adresse de la fonction Reset_Handler (point d’entrée réel du firmware, avec bit de poids faible à 1 pour le mode Thumb).\n4. Créer les blocs mémoire manquants dans le Memory Map de Ghidra (SRAM en 0x20000000 et registres périphériques en 0x40000000) pour résoudre toutes les références croisées.",
+          "title": "Vérifier l’intégrité et l’authenticité",
+          "content": "Calcule la taille et le SHA-256 sur les octets du fichier reçu et compare-les aux valeurs déclarées. Une correspondance établit l’accord entre le fichier et la référence utilisée. Pour établir la confiance dans cette référence, vérifie la signature du manifeste avec une clé autorisée pour cette livraison et conserve le résultat de la vérification. Le SSDF du NIST présente les empreintes publiées par un canal protégé et la signature de code comme exemples de mécanismes d’intégrité de livraison. Dans un cas fictif, si taille et empreinte concordent mais que le rapport ne cite aucune clé de confiance, note séparément les deux résultats dans ta décision.",
           "keyPoints": [
-            "Sur ARM Cortex-M, le premier mot de la Flash contient le Stack Pointer initial et le second pointe vers le Reset_Handler.",
-            "Configurer correctement l’adresse de base Flash et la SRAM dans Ghidra est indispensable pour reconstruire les appels de fonctions."
+            "Mesurer sur le fichier exact, octet par octet.",
+            "Fonder la confiance sur une référence vérifiée.",
+            "Conserver l’identifiant de la clé et le résultat de vérification."
           ]
         },
         {
           "id": "n4-fw-3",
-          "title": "Localisation des gestionnaires CAN / UDS et des constantes cryptographiques",
-          "content": "Une fois le code désassemblé dans Ghidra, plusieurs techniques permettent de retrouver rapidement les routines critiques d’un calculateur automobile :\n\n• Recherche de constantes scalaires (Search → For Scalars) : recherche des identifiants de services UDS (0x27 pour SecurityAccess, 0x34 pour RequestDownload, 0x7F pour NegativeResponse) ou des IDs CAN diagnostiques (0x7E0, 0x7E8).\n• Détection d’algorithmes cryptographiques (plugin FindCrypt) : repérage automatique des S-Boxes AES, des constantes d’initialisation SHA-256 ou des polynômes CRC-32.\n• Chaînes de caractères (Defined Strings) : les messages de debug UART (« Seed generated », « Invalid Key », « Flash erase ok ») mènent directement via les XREFs (références croisées) aux fonctions de sécurité.",
+          "title": "Confirmer la compatibilité avec la cible",
+          "content": "Une image correctement identifiée peut être destinée à une autre révision. Compare les cibles approuvées dans les métadonnées de livraison avec l’identifiant matériel du calculateur dans le registre ou le relevé de validation. Rattache cet identifiant à la même cible que celle prévue pour le déploiement. Uptane donne des exemples de contrôle de l’identifiant matériel et de concordance des empreintes et de la taille de l’image. Dans le cas fictif où le manifeste n’autorise que R2 et le parc prévoit R3, suspends la livraison pour R3 et demande une image avec une approbation explicite pour cette révision.",
           "keyPoints": [
-            "La recherche des constantes UDS (0x27, 0x34, 0x7F) et des chaînes de log permet de localiser les routines sensibles en quelques minutes.",
-            "Les S-Boxes AES et constantes SHA-256 ont des signatures binaires uniques détectables automatiquement."
+            "Citer le relevé qui établit la révision réelle.",
+            "Évaluer la compatibilité indépendamment de l’empreinte.",
+            "Documenter la révision et l’image dans la décision."
           ]
         },
         {
           "id": "n4-fw-4",
-          "title": "Rétro-ingénierie d’une routine UDS 0x27 (Seed & Key)",
-          "content": "Dans de nombreux calculateurs, le déverrouillage diagnostique UDS 0x27 repose sur une fonction mathématique propriétaire reliant la graine (Seed, 4 octets) à la clé attendue (Key, 4 octets).\n\nExemple d’analyse dans le décompilateur C de Ghidra :\n• L’auditeur repère la comparaison entre la clé envoyée sur le bus CAN (octets 3 à 6 de la trame 0x27 0x02) et la valeur retournée par une fonction interne compute_ecu_key(seed).\n• En lisant le code décompilé (opérations XOR, décalages binaires << / >>, masques avec une constante secrète 0xA5C3910F), l’auditeur peut réimplémenter l’algorithme en Python pour tester la robustesse du contrôle d’accès ou signaler la faiblesse au constructeur (absence de cryptographie standard AES-CMAC).",
+          "title": "Relier la SBOM au build et rendre un avis",
+          "content": "Une SBOM est un inventaire structuré des composants. Pour la revue, identifie le build couvert et relève les noms, versions et relations de dépendance disponibles. Compare la portée déclarée à l’image examinée. Si le document joint couvre une autre version, demande l’inventaire correspondant à la livraison. Explique ensuite ce que la SBOM permet de rechercher, par exemple la présence déclarée d’une version de bibliothèque. L’évaluation de l’exposition à une vulnérabilité requiert une analyse complémentaire. Termine ta revue en listant les critères vérifiés, les écarts établis et les preuves manquantes, puis indique à quelles conditions le dossier pourra être réexaminé.",
           "keyPoints": [
-            "Le décompilateur de Ghidra transforme l’assembleur ARM Thumb-2 en pseudo-code C lisible pour analyser les routines Seed/Key.",
-            "Remplacer les algorithmes XOR propriétaires par un challenge-response cryptographique standard (AES-128 / ECDSA) protège contre le reverse engineering."
+            "Rattacher l’inventaire à l’image examinée.",
+            "Identifier les limites de couverture.",
+            "Énoncer une décision et ses conditions de réexamen."
           ]
         }
       ],
@@ -1364,63 +1367,58 @@ export const curriculum: CurriculumLevel[] = [
         "questions": [
           {
             "id": "n4-fw-q1",
-            "question": "Que révèle un graphique d’entropie Binwalk plat et très proche de 1.0 sur l’ensemble d’un fichier firmware ?",
+            "question": "Quelle pièce indique la taille et l’empreinte attendues de l’image dans ce scénario ?",
             "options": [
-              "Que le fichier est entièrement vide (rempli de zéros)",
-              "Que le firmware est très probablement chiffré ou fortement compressé",
-              "Que le processeur utilise un bus LIN",
-              "Que le fichier est un document texte ASCII"
+              "Le registre des révisions matérielles.",
+              "Le manifeste associé à la livraison.",
+              "Le journal de démarrage."
             ],
             "correctOption": 1,
-            "explanation": "Le chiffrement et la compression maximisent l’entropie (proche de 1.0), tandis que du code machine non chiffré présente une entropie plus faible et irrégulière."
+            "explanation": "Ces valeurs se comparent aux mesures prises sur le fichier livré."
           },
           {
             "id": "n4-fw-q2",
-            "question": "Que contiennent les deux premiers mots de 32 bits (offset 0x00 et 0x04) de la table des vecteurs d’un firmware ARM Cortex-M ?",
+            "question": "Le SHA-256 mesuré correspond. Quelle preuve reste nécessaire pour vérifier l’authenticité du manifeste signé ?",
             "options": [
-              "Le numéro de série VIN et l’adresse MAC",
-              "L’adresse initiale du Stack Pointer (SP) et l’adresse du Reset_Handler",
-              "La clé privée RSA et le certificat racine",
-              "Le débit du bus CAN et la résistance de terminaison"
+              "Un deuxième calcul du même hash.",
+              "Le résultat de vérification de la signature avec une clé autorisée.",
+              "Le nom du répertoire de téléchargement."
             ],
             "correctOption": 1,
-            "explanation": "Au démarrage, le cœur ARM Cortex-M charge SP depuis l’adresse 0x00 et saute à l’adresse du Reset_Handler stockée en 0x04."
+            "explanation": "Le contrôle de la signature rattache le manifeste à une clé de confiance définie par la politique."
           },
           {
             "id": "n4-fw-q3",
-            "question": "Quelle technique dans Ghidra permet de retrouver rapidement la routine gérant le service UDS SecurityAccess dans un firmware sans symboles ?",
+            "question": "Le manifeste autorise R2 et le calculateur visé est R3. Quel verdict est justifié ?",
             "options": [
-              "Chercher les constantes scalaires 0x27 et 0x7F ou suivre les références croisées (XREFs) des chaînes de debug associées",
-              "Modifier la couleur de l’interface graphique",
-              "Compiler un nouveau noyau Windows",
-              "Mesurer la tension de la batterie"
+              "La cible est hors du périmètre approuvé.",
+              "Le SHA-256 suffit pour accepter R3.",
+              "R2 et R3 sont équivalentes si le nom du fichier est identique."
             ],
             "correctOption": 0,
-            "explanation": "Les codes de services UDS (0x27, 0x34) et les messages de journalisation pointent directement vers la machine d’états diagnostique."
+            "explanation": "Les métadonnées de livraison doivent couvrir la révision de la cible."
           },
           {
             "id": "n4-fw-q4",
-            "question": "Pourquoi un algorithme UDS Seed/Key basé uniquement sur des opérations XOR et décalages avec une constante fixe est-il vulnérable ?",
+            "question": "La seule SBOM jointe couvre 2.4.0 et le firmware candidat est 2.4.1. Quelle action faut-il mener ?",
             "options": [
-              "Parce qu’il ralentit trop le bus Ethernet",
-              "Parce qu’une fois le firmware extrait et désassemblé dans Ghidra, la formule et la constante secrète sont trivialement reproductibles",
-              "Parce qu’il provoque un état Bus-Off",
-              "Parce qu’il ne fonctionne que sur 1 octet"
+              "Valider car les deux versions sont proches.",
+              "Demander la SBOM rattachée à 2.4.1.",
+              "Utiliser la taille du fichier comme inventaire."
             ],
             "correctOption": 1,
-            "explanation": "La sécurité par obscurité cède dès l’analyse statique du binaire ; il faut utiliser des primitives cryptographiques standardisées avec clés stockées dans un HSM."
+            "explanation": "Il faut établir la couverture de la version précisément examinée."
           },
           {
             "id": "n4-fw-q5",
-            "question": "Pourquoi est-il important d’ajouter les plages SRAM (ex. 0x20000000) et périphériques dans le Memory Map de Ghidra ?",
+            "question": "Quel avis rend une revue si l’empreinte concorde mais que la cible est incompatible ?",
             "options": [
-              "Pour réduire la taille du fichier sur le disque",
-              "Pour que Ghidra résolve correctement les accès aux variables globales en RAM et aux registres matériels du MCU",
-              "Pour déverrouiller automatiquement le port JTAG",
-              "Pour générer un fichier PDF"
+              "Autoriser toute installation.",
+              "Suspendre la livraison pour cette cible et demander une image approuvée.",
+              "Effacer le résultat du contrôle d’empreinte."
             ],
             "correctOption": 1,
-            "explanation": "Sans définition des segments SRAM et périphériques, Ghidra affiche des erreurs de pointeurs non résolus sur toutes les variables globales."
+            "explanation": "L’intégrité et la compatibilité répondent à deux critères de décision distincts."
           }
         ]
       }
@@ -1429,8 +1427,8 @@ export const curriculum: CurriculumLevel[] = [
       "id": "n4-secureboot",
       "level": 4,
       "levelLabel": "Niveau 4",
-      "title": "Secure Boot, Chaîne de Confiance, HSM & Contre-Mesures Physiques",
-      "description": "Protection de l’intégrité du firmware au démarrage : Root of Trust immuable en ROM, vérification de signatures ECDSA/RSA, anti-rollback par eFuses et protection contre le glitching.",
+      "title": "Démarrage sécurisé ECU · Vérification et récupération",
+      "description": "Lire les preuves de démarrage, de refus et de récupération pour vérifier la politique d’un calculateur.",
       "estimatedMinutes": 75,
       "recommendedPrerequisites": [
         "n4-firmware"
@@ -1438,38 +1436,42 @@ export const curriculum: CurriculumLevel[] = [
       "lessons": [
         {
           "id": "n4-sb-1",
-          "title": "Chaîne de confiance cryptographique (Chain of Trust) au démarrage",
-          "content": "Le Secure Boot garantit qu’un calculateur n’exécute exclusivement que du code authentique signé par le constructeur, empêchant toute persistance d’un firmware modifié via UDS ou port physique.\n\nÉtapes de vérification séquentielle :\n1. Root of Trust (RoT — ROM Bootloader immuable) : premier code gravé dans le silicium du MCU lors de sa fabrication, impossible à modifier. Il contient le condensat (hash SHA-256) de la clé publique racine du constructeur stocké dans des fusibles matériels OTP (One-Time Programmable / eFuses).\n2. Vérification du Bootloader secondaire (BL2 / U-Boot) : la ROM calcule le hash de BL2 et vérifie sa signature numérique (ECDSA P-256 ou RSA-2048/3072) avant de lui transférer l’exécution.\n3. Vérification du noyau RTOS / Linux et de l’application : chaque étage vérifie cryptographiquement l’étage suivant avant de l’exécuter.",
+          "title": "Expliquer la racine de confiance et la chaîne de démarrage",
+          "content": "Au démarrage, la racine de confiance fournit le point de départ des vérifications. Selon la conception, elle s’appuie par exemple sur du code protégé et une référence de clé incorporée à la plateforme. Avant de lui transférer l’exécution, un étage vérifie le suivant conformément à sa politique. Pour lire cette chaîne, nomme le vérificateur, l’image vérifiée, la source de la clé de confiance et la décision prise en cas d’échec. Une mesure ou une ligne de journal peut documenter ce qui s’est passé. Pour établir que le contrôle bloque l’exécution, il faut aussi une preuve du comportement observé en cas de refus.",
           "keyPoints": [
-            "La chaîne de confiance repose sur une racine immuable en ROM et une clé publique ancrée dans des fusibles OTP (eFuses).",
-            "Chaque étage logiciel vérifie la signature cryptographique de l’étage suivant avant tout transfert d’exécution."
+            "Identifier le premier vérificateur et la source de confiance.",
+            "Décrire les vérifications avant le transfert d’exécution.",
+            "Chercher une preuve d’application de la décision."
           ]
         },
         {
           "id": "n4-sb-2",
-          "title": "Protection Anti-Rollback (compteurs monotones eFuses) et chiffrement firmware",
-          "content": "Même avec un Secure Boot actif, un attaquant ayant un accès flashage pourrait tenter de réinstaller une ancienne version légitime mais vulnérable du firmware (attaque par rétrogradation / Downgrade Attack) afin d’exploiter une faille déjà corrigée.\n\nMécanismes de défense :\n• Compteur monotone matériel (Anti-Rollback Counter) : à chaque mise à jour majeure de sécurité, un bit irréversible est grillé dans les eFuses du MCU. Au démarrage, le bootloader refuse tout firmware dont le numéro de version est inférieur au compteur matériel.\n• Chiffrement du firmware (AES-128/256-GCM) : protège la propriété intellectuelle et empêche l’analyse statique dans Ghidra lors du transit OTA ; la clé de déchiffrement reste confinée dans le HSM.",
+          "title": "Lire une décision de validation d’image",
+          "content": "Dans le scénario pédagogique, le chargeur vérifie la signature de l’image avec une clé autorisée, puis applique les autres règles de démarrage. La vérification porte sur les données couvertes par le format signé. Lors de la revue, cote séparément l’identité de l’image, le résultat de signature et l’issue du démarrage. Un résultat valide confirme la vérification de signature dans le périmètre indiqué. Une décision d’exécuter l’image suppose encore que les autres contrôles requis aient réussi. Pour comparer deux essais, conserve la version du chargeur ainsi que les identifiants de l’image et du calculateur.",
           "keyPoints": [
-            "Les compteurs monotones matériels (eFuses) empêchent la réinstallation d’une ancienne version vulnérable du firmware (anti-rollback).",
-            "Le chiffrement du binaire protège la confidentialité du code avant son déchiffrement sécurisé à la volée par le HSM."
+            "Identifier les données couvertes par la signature.",
+            "Comparer validation et transfert d’exécution.",
+            "Rattacher chaque résultat à la bonne image."
           ]
         },
         {
           "id": "n4-sb-3",
-          "title": "Verrouillage des ports de débogage et gestion du cycle de vie silicium",
-          "content": "Les microcontrôleurs automobiles modernes (NXP S32K, STM32H7, Infineon AURIX) gèrent des états de cycle de vie (Lifecycle States) irréversibles :\n\n• État Virgin / Development : JTAG et SWD ouverts pour le développement et les tests sur banc.\n• État OEM Production / Locked : désactivation matérielle des interfaces JTAG/SWD et activation du Secure Boot obligatoire.\n• Déverrouillage authentifié (Authenticated Debug) : si un ingénieur doit analyser un ECU retourné du terrain, le déverrouillage temporaire du port debug exige une authentification cryptographique challenge-response signée par le HSM du constructeur (lié à l’identifiant unique UID de la puce).",
+          "title": "Interpréter un compteur anti-retour",
+          "content": "Une politique anti-retour peut refuser une image signée dont le compteur de sécurité est inférieur au minimum conservé par le calculateur. La documentation MCUboot présente ce mécanisme comme une option de validation qui utilise un stockage de confiance non volatil fourni par la plateforme. Le compteur de sécurité peut être indépendant de la version commerciale. Dans le scénario du TP, le minimum vaut 8, donc 6 échoue et 8 satisfait ce contrôle. Pour établir le motif du refus, compare les valeurs journalisées et le résultat de signature. Conserve comme hypothèse toute cause qui ne figure pas dans les éléments disponibles.",
           "keyPoints": [
-            "Le passage en état Production verrouille irréversiblement les accès JTAG/SWD non authentifiés.",
-            "Le débogage authentifié (Challenge-Response lié à l’UID du MCU) permet le diagnostic après-vente sans exposer toute la flotte."
+            "Distinguer compteur de sécurité et numéro de version.",
+            "Comparer la valeur de l’image au minimum de confiance.",
+            "Citer le contrôle qui a motivé la décision."
           ]
         },
         {
           "id": "n4-sb-4",
-          "title": "Attaques physiques par injection de fautes (Glitching) et contre-mesures",
-          "content": "Face à un Secure Boot bien implémenté, des attaquants équipés en laboratoire tentent des attaques matérielles par injection de fautes (Fault Injection) :\n\n• Voltage Glitching (Crowbar) : chute très brève (quelques nanosecondes) de la tension d’alimentation Vcore du MCU au moment exact où le processeur exécute l’instruction conditionnelle de vérification de signature (if (signature_valid == true)), forçant le saut de l’instruction.\n• Clock Glitching / EMFI : perturbation de l’horloge ou impulsion électromagnétique focalisée sur la puce.\n\nContre-mesures matérielles et logicielles :\n• Capteurs matériels intégrés au silicium (détecteurs de sous/surtension, capteurs d’horloge et boucliers actifs sur le die) déclenchant un reset immédiat.\n• Double vérification redondante et délais aléatoires (Jitter) en logiciel pour rendre l’instant du saut imprévisible.",
+          "title": "Vérifier la récupération et conclure à partir des journaux",
+          "content": "Le NIST structure la résilience du firmware autour de la protection, de la détection et de la récupération. Dans le scénario du TP, l’image de récupération suit sa propre validation. Si aucune image n’est admissible, la politique exige un arrêt contrôlé. Pour chaque essai, relève l’image principale, la raison du refus éventuel, les résultats concernant la récupération et l’issue observée. Un extrait qui s’arrête à l’ouverture de la tentative ne démontre pas son résultat. Si un journal atteste un transfert d’exécution après un refus, documente l’écart et demande une investigation sur le même matériel et la même version.",
           "keyPoints": [
-            "Le Voltage Glitching vise à perturber l’alimentation du CPU pendant quelques nanosecondes pour contourner un test de signature.",
-            "Les MCU sécurisés intègrent des détecteurs de chute de tension/horloge et effectuent des doubles vérifications avec aléa temporel."
+            "Vérifier les résultats propres à l’image de récupération.",
+            "Distinguer tentative, transfert effectif et arrêt.",
+            "Expliquer la limite d’un extrait tronqué."
           ]
         }
       ],
@@ -1478,63 +1480,58 @@ export const curriculum: CurriculumLevel[] = [
         "questions": [
           {
             "id": "n4-sb-q1",
-            "question": "Où est ancrée la racine de confiance (Root of Trust) permettant de vérifier le premier étage logiciel lors d’un Secure Boot ?",
+            "question": "Quel est le rôle de la racine de confiance au démarrage ?",
             "options": [
-              "Dans un fichier texte sur la carte SD",
-              "Dans une ROM Bootloader immuable et des fusibles OTP (eFuses) gravés dans le silicium",
-              "Sur un serveur externe interrogé en clair via HTTP",
-              "Dans la mémoire RAM volatile"
+              "Transférer tous les journaux au serveur de collecte.",
+              "Fournir un point de départ protégé pour les vérifications.",
+              "Fixer la version commerciale du firmware."
             ],
             "correctOption": 1,
-            "explanation": "Le code en ROM et le hash de clé publique dans les eFuses OTP ne peuvent pas être altérés par voie logicielle."
+            "explanation": "La chaîne de vérification s’appuie sur une source initiale de confiance."
           },
           {
             "id": "n4-sb-q2",
-            "question": "Quel mécanisme empêche un attaquant d’installer une ancienne version officielle mais vulnérable d’un firmware signé ?",
+            "question": "La signature de l’image est valide. Quel constat est établi par cette ligne ?",
             "options": [
-              "La protection Anti-Rollback basée sur un compteur monotone matériel (eFuses)",
-              "L’augmentation du débit CAN à 1 Mbit/s",
-              "La suppression du Watchdog",
-              "Le passage en mode UART 9600 bauds"
+              "La signature satisfait le contrôle indiqué pour cette image.",
+              "Le compteur a forcément été accepté.",
+              "L’exécution a forcément été transférée à cette image."
             ],
             "correctOption": 0,
-            "explanation": "Le compteur monotone matériel interdit l’exécution de tout firmware portant un numéro de sécurité inférieur à la version courante."
+            "explanation": "Les critères restants et le transfert d’exécution possèdent leurs propres résultats."
           },
           {
             "id": "n4-sb-q3",
-            "question": "Quel est le principe d’une attaque matérielle par Voltage Glitching pendant le démarrage d’un ECU ?",
+            "question": "Une image signée affiche un compteur de 6 pour un seuil de 8. Que prévoit le scénario ?",
             "options": [
-              "Envoyer 10 000 trames CAN par seconde",
-              "Provoquer une micro-chute de tension sur l’alimentation du processeur pendant quelques nanosecondes pour fausser l’instruction de vérification de signature",
-              "Court-circuiter la batterie 12 V avec une clé métallique",
-              "Surchauffer le radiateur moteur"
+              "Démarrer l’image car la signature est valide.",
+              "Refuser l’image au contrôle du compteur.",
+              "Accepter l’image si son numéro commercial est plus élevé."
             ],
             "correctOption": 1,
-            "explanation": "Une perturbation précise de Vcore peut corrompre le pipeline d’exécution et faire sauter le branchement qui rejette un firmware non signé."
+            "explanation": "La valeur est inférieure au minimum de confiance."
           },
           {
             "id": "n4-sb-q4",
-            "question": "Comment un constructeur peut-il autoriser l’analyse d’un calculateur défaillant en usine sans laisser le port JTAG ouvert sur tous les véhicules ?",
+            "question": "Le journal s’arrête après l’ouverture de la tentative de récupération. Quel verdict est justifié ?",
             "options": [
-              "En utilisant le débogage authentifié (Challenge-Response cryptographique lié à l’identifiant unique UID du MCU)",
-              "En publiant le mot de passe sur Internet",
-              "En désactivant le Secure Boot sur tous les modèles",
-              "En utilisant uniquement le bus LIN"
+              "L’issue de la récupération reste à vérifier.",
+              "La récupération a réussi.",
+              "Un arrêt définitif est établi."
             ],
             "correctOption": 0,
-            "explanation": "Le débogage authentifié débloque le port JTAG/SWD uniquement pour un composant spécifique après signature par le HSM du constructeur."
+            "explanation": "Une tentative ne documente pas son issue."
           },
           {
             "id": "n4-sb-q5",
-            "question": "Quelle contre-mesure logicielle complique le ciblage temporel d’une attaque par injection de fautes lors du Secure Boot ?",
+            "question": "Les deux images sont refusées mais le journal atteste un transfert à l’image de récupération. Le scénario exigeait un arrêt. Quel constat faut-il consigner ?",
             "options": [
-              "L’introduction de délais aléatoires (Jitter) et de doubles vérifications redondantes",
-              "L’affichage de la clé privée sur l’écran de bord",
-              "La suppression du calcul de hash SHA-256",
-              "L’utilisation d’un câble USB plus long"
+              "Un écart au critère d’arrêt contrôlé.",
+              "Un démarrage conforme grâce au refus initial.",
+              "Une absence de preuve du transfert."
             ],
             "correctOption": 0,
-            "explanation": "L’aléa temporel (jitter) et la double vérification empêchent l’attaquant de synchroniser précisément son impulsion de glitch."
+            "explanation": "Le transfert observé contredit le critère."
           }
         ]
       }
@@ -1552,38 +1549,38 @@ export const curriculum: CurriculumLevel[] = [
         id: "n5-secoc",
         level: 5,
         levelLabel: "Expert",
-        title: "AUTOSAR SecOC",
-        description: "Étudier authentification des messages, freshness et MAC dans AUTOSAR.",
+        title: "AUTOSAR SecOC · Vérifier la réception",
+        description: "Interpréter les résultats d’authentification, de fraîcheur et de réception applicative.",
         estimatedMinutes: 85,
         recommendedPrerequisites: ["n4-secureboot"],
         lessons: [
-          lesson("n5-secoc-l1", "Pourquoi SecOC", "SecOC ajoute une authentification à un message ciblé. Un authenticator peut être calculé sur un payload et une valeur de fraîcheur, puis transmis selon le profil.", ["Intégrité et authenticité.", "La fraîcheur réduit le rejeu.", "Le profil définit le format."]),
-          lesson("n5-secoc-l2", "Exemple de freshness", "Un compteur de fraîcheur 0x002A associé à un signal et à une clé peut produire un MAC tronqué. L’exemple est pédagogique : la taille, l’algorithme et la distribution des clés dépendent du projet.", ["Compteur synchronisé.", "MAC tronqué selon profil.", "Gestion des désynchronisations."]),
-          lesson("n5-secoc-l3", "Détection côté récepteur", "Le récepteur vérifie fraîcheur puis authenticator avant d’accepter la donnée. Un échec doit être journalisé et traité selon la criticité de la fonction.", ["Ordre de vérification.", "Politique de rejet.", "Impact safety à analyser."]),
+          lesson("n5-secoc-l1", "Identifier ce que SecOC vérifie", "Dans AUTOSAR, SecOC protège des échanges basés sur des unités de données de protocole. Le module émetteur associe à l’unité de données d’origine un authentificateur, par exemple un code d’authentification de message (MAC). La valeur de fraîcheur contribue au calcul de l’authentificateur, même lorsqu’elle n’est pas transmise dans l’unité sécurisée. Côté réception, le contrôle s’appuie sur la valeur fournie par la gestion de la fraîcheur. Pour expliquer la protection, nomme la donnée applicative, l’information d’authentification et le rôle de la fraîcheur. La confidentialité relève d’un mécanisme distinct.", ["Distinguer l’unité d’origine de l’unité sécurisée.", "Expliquer le rôle de l’authentificateur et de la fraîcheur.", "Identifier le périmètre de protection prévu."]),
+          lesson("n5-secoc-l2", "Distinguer les résultats de réception", "La spécification AUTOSAR Classic distingue une erreur signalée par la fonction de fraîcheur et un échec de vérification de l’authentificateur. Une valeur disponible signifie que cette étape a fourni une valeur. La vérification qui suit doit encore aboutir. Pour diagnostiquer un rejet, cite la première étape en échec établie par le journal et conserve le contexte de la réception. Par exemple, lorsque la fonction de fraîcheur signale une erreur, relève son état et la fenêtre de mesure avant de chercher une cause. Si l’authentificateur échoue, le journal de réception identifie le résultat du contrôle. Les éléments nécessaires pour en établir la cause peuvent se trouver ailleurs.", ["Identifier l’étape qui a signalé le problème.", "Documenter la décision observée et la référence de la réception.", "Distinguer l’étape en échec et la cause racine."]),
+          lesson("n5-secoc-l3", "Établir la preuve de réception applicative", "Le statut de vérification est produit par SecOC. La réception par la fonction applicative se vérifie au point d’observation qui couvre cette fonction. Dans le TP, un identifiant de trace permet de relier les événements provenant des différents points. Dans un dossier réel, explique comment la corrélation est obtenue, quelle fenêtre est couverte et à quel point les événements sont enregistrés. Si une réception vérifiée apparaît dans un journal SecOC alors que le journal applicatif n’en contient pas la preuve, conclus sur le contrôle SecOC et indique l’observation nécessaire pour établir la réception applicative.", ["Suivre la même réception entre couches.", "Vérifier la portée de chaque journal.", "Indiquer la preuve à recueillir pour conclure."]),
         ],
         quiz: quiz("n5-secoc", [
-          ["SecOC apporte principalement…", ["Authenticité et intégrité des messages", "Un nouveau câble", "Une compression vidéo"], 0, "SecOC protège l’acceptation d’un message contre modification et usurpation."],
-          ["Pourquoi une freshness value ?", ["Limiter le rejeu", "Augmenter le voltage", "Remplacer le MAC"], 0, "Elle distingue une nouvelle émission d’une ancienne."],
-          ["Que faire si le MAC est invalide ?", ["Rejeter et journaliser selon la politique", "Accepter silencieusement", "Éteindre tout le réseau"], 0, "La réaction doit être contrôlée et traçable."],
+          ["Quel rôle joue la valeur de fraîcheur lorsque la configuration ne la transmet pas dans l’unité sécurisée ?", ["Elle contribue toujours au calcul de l’authentificateur.", "Elle disparaît de tous les contrôles.", "Elle chiffre la donnée applicative."], 0, "La valeur contribue à l’authentificateur même si elle ne figure pas dans l’unité transmise."],
+          ["La fonction de fraîcheur indique une erreur avant la vérification. Quel constat est établi ?", ["La gestion de la fraîcheur a échoué pour cette réception.", "L’authentificateur a été vérifié et refusé.", "L’application a reçu la donnée."], 0, "Le journal établit quelle étape a échoué."],
+          ["SecOC indique une réussite pour 04 et le journal applicatif confirme 05. Quelle conclusion est justifiée pour 04 ?", ["La vérification est réussie et la réception applicative reste à établir.", "La réception applicative est confirmée par 05.", "L’authentificateur a échoué sur 04."], 0, "Les événements doivent se rattacher à la même réception."],
         ]),
       },
       {
         id: "n5-ids",
         level: 5,
         levelLabel: "Expert",
-        title: "IDS/IPS CAN",
-        description: "Construire une détection d’intrusion adaptée aux signaux et aux contraintes temps réel.",
+        title: "IDS/IPS CAN · Évaluer la détection",
+        description: "Comparer deux réglages avec une référence documentée et justifier un choix de validation.",
         estimatedMinutes: 80,
         recommendedPrerequisites: ["n5-secoc"],
         lessons: [
-          lesson("n5-ids-l1", "Signatures et comportement", "Un IDS peut rechercher une signature connue ou une anomalie statistique : fréquence d’ID 0x180, variation d’octets, séquence UDS inattendue. Les seuils doivent refléter le fonctionnement normal.", ["Baselining.", "Faux positifs.", "Contexte véhicule."]),
-          lesson("n5-ids-l2", "IPS et réaction", "Un IPS peut filtrer ou isoler, mais une réaction excessive peut perturber une fonction critique. La stratégie doit définir priorité, mode dégradé et retour à l’état sûr.", ["Réaction proportionnée.", "Safety first.", "Tests de résilience."]),
-          lesson("n5-ids-l3", "Évaluer une détection", "Précision, rappel, temps de détection et faux positifs mesurent la qualité. Un scénario peut comparer 100 trames normales et 20 trames anormales dans un bus virtuel.", ["Jeu de données documenté.", "Métriques reproductibles.", "Validation SIL avant HIL."]),
+          lesson("n5-ids-l1", "Définir le périmètre et la référence d’un IDS", "Un IDS peut rechercher des signatures connues ou des écarts de comportement. Pour évaluer son résultat, définis au préalable l’unité de mesure. Ici, c’est une fenêtre de 100 ms, classée normale ou anormale à partir d’une référence indépendante des alertes. Sur un banc, consigne le mode de fonctionnement, la version du détecteur et l’origine de chaque étiquette. Une trace normale doit aussi représenter les variations légitimes prévues, par exemple les transitions de mode retenues dans le plan d’essai. Un seuil s’évalue sur les mêmes fenêtres que l’autre configuration. Documente les modes absents du jeu avant d’étendre la conclusion.", ["Définir l’unité et la fenêtre d’observation.", "Établir la référence indépendamment de l’IDS.", "Documenter le périmètre du résultat."]),
+          lesson("n5-ids-l2", "Relier les alertes à une décision opérationnelle", "Une alerte signale une observation à qualifier. Une action automatique de prévention peut modifier le service et doit être évaluée avec les responsables de la sûreté et de la fonction. Avant toute réaction automatique, documente le contexte, les conséquences potentielles d’une fausse alerte et les conditions d’un retour au fonctionnement nominal. Dans une revue, sépare le résultat de détection et celui de la réponse. Pour la détection, conserve les journaux qui permettent de reconstituer l’événement. Pour la réponse, définis une exigence dédiée et vérifie ses effets sur les fonctions concernées.", ["Tracer l’alerte et son contexte.", "Évaluer séparément la réaction automatique.", "Consigner les critères de retour au fonctionnement nominal."]),
+          lesson("n5-ids-l3", "Mesurer le rappel, les fausses alertes et le délai", "Croise l’étiquette de référence et la présence d’une alerte pour compter les vrais positifs, les faux positifs, les vrais négatifs et les faux négatifs. Le rappel rapporte les vrais positifs à toutes les anomalies de référence. La précision rapporte les vrais positifs à toutes les alertes. Le taux de faux positifs rapporte les fausses alertes à toutes les fenêtres normales. Indique les dénominateurs avec ton résultat. Le délai de détection se mesure jusqu’à la première alerte associée à l’anomalie. Rapporte séparément les événements manqués, qui n’ont pas de délai observé. Dans le TP, le rappel, le nombre de fausses alertes et le délai maximal doivent satisfaire ensemble les critères.", ["Utiliser le bon dénominateur.", "Distinguer délai observé et événement manqué.", "Consigner les critères et vérifier le choix sur un jeu indépendant."]),
         ],
         quiz: quiz("n5-ids", [
-          ["Un IDS CAN détecte principalement…", ["Des comportements ou signatures anormales", "Des défauts de peinture", "Des mises à jour graphiques"], 0, "Il observe le trafic et signale des anomalies."],
-          ["Pourquoi limiter les faux positifs ?", ["Éviter des réactions inutiles", "Augmenter le nombre d’alertes", "Désactiver les logs"], 0, "Trop d’alertes réduit la confiance et peut perturber le système."],
-          ["Quelle métrique mesure les alertes correctes parmi les alertes ?", ["Précision", "DLC", "Baudrate"], 0, "La précision mesure la proportion d’alertes réellement pertinentes."],
+          ["Quelle pièce permet de classer les fenêtres indépendamment du détecteur ?", ["Des étiquettes établies à partir du plan et des observations de référence.", "La liste brute des alertes, utilisée comme vérité de référence.", "Le nombre de versions du détecteur."], 0, "La référence doit être établie sans prendre les sorties de l’IDS pour les résultats attendus."],
+          ["Pourquoi faut-il évaluer séparément la réaction automatique après une alerte ?", ["Une fausse alerte peut déclencher une réaction qui perturbe la fonction surveillée.", "Une alerte correcte suffit à établir les effets de la réaction.", "La prévention ne produit aucun changement lié à la fonction."], 0, "Le résultat de détection et les effets de la réponse nécessitent leurs propres preuves."],
+          ["Quel dénominateur faut-il utiliser pour calculer le rappel ?", ["Toutes les anomalies de référence.", "Toutes les alertes émises.", "Toutes les fenêtres normales."], 0, "Le rappel mesure la fraction des anomalies de référence que l’IDS a détectées."],
         ]),
       },
       {
@@ -1591,18 +1588,18 @@ export const curriculum: CurriculumLevel[] = [
         level: 5,
         levelLabel: "Expert",
         title: "Validation cyber-physique SIL et Desk-HIL",
-        description: "Définir des scénarios de validation sur modèles et matériel de test.",
+        description: "Documenter une preuve SIL et préparer sa vérification sur un banc matériel.",
         estimatedMinutes: 90,
         recommendedPrerequisites: ["n5-ids"],
         lessons: [
-          lesson("n5-val-l1", "SIL", "Software-in-the-loop exécute modèles et logiciels dans un environnement simulé. Il permet de tester rapidement une réponse ECU à une séquence CAN comme 180#0032 puis 180#0034.", ["Rapide et répétable.", "Modèle documenté.", "Limites de fidélité."]),
-          lesson("n5-val-l2", "Desk-HIL", "Desk-HIL connecte un contrôleur ou une cible de test à des modèles et interfaces contrôlées. Il rapproche le comportement physique sans exposer un véhicule réel.", ["Matériel isolé.", "Horodatage.", "Réinitialisation du scénario."]),
-          lesson("n5-val-l3", "Critères et preuves", "Chaque cas précise préconditions, stimulus, réponse attendue, logs et verdict. Une campagne peut vérifier qu’un message spoofé est détecté en moins de 100 ms dans le scénario.", ["Exigence mesurable.", "Logs corrélés.", "Rapport reproductible."]),
+          lesson("n5-val-l1", "Établir une preuve sur un banc SIL", "En software-in-the-loop, le logiciel sous test s’exécute dans un environnement où les entrées et les interactions utiles sont simulées. Fixe les versions du logiciel et du modèle, l’état initial et les données de référence pour pouvoir répéter l’essai. Dans le TP 11, tu examines dix observations synthétiques et compares trois seuils. L’oracle, c’est-à-dire la règle qui produit le verdict, compare les faux positifs et les faux négatifs aux limites du scénario. Le rapport du TP documente ces critères sur le jeu fourni. Pour vérifier un délai physique de bout en bout, il faut identifier les éléments matériels concernés et disposer d’une mesure sur le banc approprié.", ["Définir la partie du système qui est simulée.", "Conserver le jeu de référence, le seuil et les critères.", "Limiter le verdict aux propriétés effectivement évaluées."]),
+          lesson("n5-val-l2", "Préparer le transfert vers un banc Desk-HIL", "Dans ce module, Desk-HIL désigne un banc de table avec une cible physique et un environnement simulé pour la fonction examinée. Conserve l’objectif et l’identifiant de l’exigence lors du transfert. Documente les différences de version et rattache les signaux logiques aux entrées et sorties observées sur le banc. Pour mesurer un délai physique, précise le point de départ, le point d’arrivée et la méthode de corrélation des horloges. Vérifie la résolution de mesure et répète le test depuis un état initial défini. ASAM XIL standardise l’interface entre des outils d’automatisation et des bancs. Le rattachement des signaux et la validité des mesures restent à établir pour chaque montage.", ["Délimiter les éléments réels et simulés.", "Associer les signaux, les unités et les points de mesure.", "Vérifier la base de temps et les conditions de répétition."]),
+          lesson("n5-val-l3", "Passer d’une exigence à un verdict défendable", "Écris une exigence qui nomme l’événement déclencheur, le résultat attendu et sa limite. Avant le test, définis le critère d’acceptation et la façon de traiter les données manquantes ou l’incertitude. Dans ton dossier, lie chaque verdict à l’exigence, à la configuration et à la trace qui porte l’observation. Pour l’exercice final, réalise le TP 11, conserve son rapport, puis prépare le cas de test Desk-HIL qui mesurerait le délai jusqu’à l’alerte sur la cible. Déclare le test matériel à réaliser tant qu’aucune mesure correspondante n’est disponible. Termine en résumant à l’oral ce qui a été démontré, le périmètre du verdict et la prochaine mesure nécessaire.", ["Écrire le critère et l’oracle avant la mesure.", "Citer la configuration et la preuve associées.", "Distinguer le verdict SIL et le statut du test matériel."]),
         ],
         quiz: quiz("n5-validation", [
-          ["SIL signifie…", ["Software-in-the-loop", "Secure Internet Link", "Signal ID List"], 0, "SIL utilise des modèles et logiciels dans la boucle."],
-          ["Desk-HIL ajoute principalement…", ["Du matériel de test contrôlé", "Un véhicule sur route", "Une clé publique uniquement"], 0, "HIL rapproche la validation du matériel réel sans l’exposer."],
-          ["Un bon cas de test contient…", ["Préconditions, stimulus, attendu et verdict", "Uniquement un titre", "Une commande non autorisée"], 0, "Ces éléments rendent la preuve exploitable."],
+          ["Que permet d’établir une matrice de confusion calculée sur le TP 11 ?", ["Le résultat de classification sur les observations synthétiques du scénario.", "Le délai maximal de la cible physique.", "Le comportement sur tous les profils de déploiement."], 0, "La matrice documente les observations évaluées pour la configuration choisie."],
+          ["Que faut-il vérifier de nouveau pour comparer un délai sur un banc Desk-HIL ?", ["Les points de mesure physiques, la base de temps et l’incertitude.", "Uniquement le nombre de lignes du rapport SIL.", "Uniquement l’identifiant de l’exigence."], 0, "Le délai physique dépend de la méthode de mesure utilisée sur le nouveau banc."],
+          ["Le dossier contient le rapport SIL et un protocole Desk-HIL sans mesure. Quel statut est justifié pour le test matériel ?", ["À réaliser, en conservant le protocole et la preuve SIL séparément.", "Conforme grâce au rapport SIL.", "Non conforme sur la seule absence de mesure."], 0, "Un protocole décrit une mesure future. Le verdict matériel doit s’appuyer sur les observations requises."],
         ]),
       },
     ],

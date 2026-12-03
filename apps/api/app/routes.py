@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.auth import create_access_token, hash_password, verify_password
+from app.auth import create_access_token, hash_password, require_account, require_session, verify_password
 import hashlib
 from app.models import (
     LearningPath,
@@ -199,7 +199,13 @@ def submit_lab_flag(
     lab_id: int,
     payload: LabFlagSubmission,
     db: Session = Depends(get_db),
+    session_user_id: int = Depends(require_session),
 ) -> LabFlagResult:
+    if payload.user_id is not None and payload.user_id != session_user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accès refusé")
+    if not db.get(User, session_user_id):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session invalide")
+
     lab = db.scalar(
         select(Lab)
         .options(joinedload(Lab.flags))
@@ -207,12 +213,6 @@ def submit_lab_flag(
     )
     if not lab:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Laboratoire introuvable")
-    if not payload.user_id or not db.get(User, payload.user_id):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Connecte-toi pour enregistrer ta progression de laboratoire",
-        )
-
     submitted_hash = hashlib.sha256(payload.flag.strip().encode("utf-8")).hexdigest()
     matching_flag = next(
         (flag for flag in lab.flags if flag.value_hash == submitted_hash),
@@ -220,7 +220,7 @@ def submit_lab_flag(
     )
     if not matching_flag:
         attempt = LabAttempt(
-            user_id=payload.user_id,
+            user_id=session_user_id,
             lab_id=lab_id,
             submitted_flag=payload.flag.strip(),
             is_correct=False,
@@ -236,7 +236,7 @@ def submit_lab_flag(
             "attempt_id": attempt.id,
         }
     attempt = LabAttempt(
-        user_id=payload.user_id,
+        user_id=session_user_id,
         lab_id=lab_id,
         submitted_flag=payload.flag.strip(),
         is_correct=True,
@@ -284,6 +284,7 @@ def get_quiz(module_id: int, db: Session = Depends(get_db)):
 @router.post(
     "/users/{user_id}/modules/{module_id}/quiz/submit",
     response_model=QuizResult,
+    dependencies=[Depends(require_account)],
 )
 def submit_quiz(
     user_id: int,
@@ -347,6 +348,7 @@ def submit_quiz(
 @router.put(
     "/users/{user_id}/progress/{module_id}",
     response_model=ProgressResponse,
+    dependencies=[Depends(require_account)],
 )
 def update_progress(
     user_id: int,
@@ -383,7 +385,7 @@ def update_progress(
     return progress
 
 
-@router.get("/users/{user_id}/progress", response_model=list[ProgressResponse])
+@router.get("/users/{user_id}/progress", response_model=list[ProgressResponse], dependencies=[Depends(require_account)])
 def list_progress(user_id: int, db: Session = Depends(get_db)) -> list[UserProgress]:
     if not db.get(User, user_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable")
@@ -394,7 +396,7 @@ def list_progress(user_id: int, db: Session = Depends(get_db)) -> list[UserProgr
     ).all()
 
 
-@router.get("/users/{user_id}/badges", response_model=list[BadgeResponse])
+@router.get("/users/{user_id}/badges", response_model=list[BadgeResponse], dependencies=[Depends(require_account)])
 def list_badges(user_id: int, db: Session = Depends(get_db)) -> list[dict]:
     if not db.get(User, user_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable")
@@ -418,7 +420,7 @@ def list_badges(user_id: int, db: Session = Depends(get_db)) -> list[dict]:
     ]
 
 
-@router.get("/users/{user_id}/dashboard", response_model=DashboardResponse)
+@router.get("/users/{user_id}/dashboard", response_model=DashboardResponse, dependencies=[Depends(require_account)])
 def get_dashboard(user_id: int, db: Session = Depends(get_db)) -> dict:
     user = db.get(User, user_id)
     if not user:

@@ -1,0 +1,101 @@
+.workspace {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.panel h2, .panel p, .verdict h3 {
+  margin: 0;
+}
+
+.panel summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.dbc {
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.field, .form, .verdict {
+  display: grid;
+  gap: 8px;
+}
+
+.form {
+  gap: 16px;
+}
+
+.form button, .verdict a {
+  justify-self: start;
+}
+
+.field select, .field input:not([type="range"]) {
+  width: 100%;
+  padding: 9px;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: #ff9a9a;
+}
+
+.fieldResult, .cursor {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.timeline {
+  width: 100%;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.frames {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+}
+
+.frames caption {
+  padding-bottom: 8px;
+  color: var(--muted);
+  text-align: left;
+}
+
+.frames th, .frames td {
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.frames tr[aria-current="true"] {
+  background: var(--accent-dark);
+  color: var(--accent);
+}
+
+.verdict {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+@media (max-width: 760px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

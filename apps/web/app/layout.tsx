@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import Navbar from "../components/Navbar";
+import { LearningSessionProvider } from "../lib/learningSession";
 
 export const metadata: Metadata = {
   title: "AutoSec Academy",
@@ -13,8 +14,10 @@ export default function RootLayout({
   return (
     <html lang="fr">
       <body>
-        <Navbar />
-        {children}
+        <LearningSessionProvider>
+          <Navbar />
+          {children}
+        </LearningSessionProvider>
       </body>
     </html>
   );

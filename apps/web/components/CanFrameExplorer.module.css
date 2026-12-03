@@ -1,0 +1,73 @@
+.explorer {
+  min-width: 0;
+  margin-block: 20px;
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.explorer h3, .explorer h4 {
+  margin: 12px 0 6px;
+}
+
+.explorer h3 {
+  margin-top: 0;
+}
+
+.explorer p {
+  margin: 0 0 10px;
+  line-height: 1.6;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-block: 14px;
+}
+
+.fields button {
+  display: grid;
+  gap: 4px;
+  min-height: 58px;
+  justify-items: center;
+  align-content: center;
+  padding: 6px 3px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  cursor: pointer;
+}
+
+.fields button span {
+  font-size: 0.78rem;
+}
+
+.fields button[aria-pressed="true"], .fields button:focus-visible {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.fields button[aria-pressed="true"] {
+  background: var(--accent-dark);
+}
+
+.explanation, .exercise {
+  margin-top: 12px;
+  padding: 2px 14px 6px;
+  border-left: 3px solid var(--accent);
+}
+
+.exercise summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+@media (max-width: 680px) {
+  .fields {
+    grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+  }
+}

@@ -5,60 +5,120 @@ systèmes embarqués.
 
 ## Démarrage local
 
-Pré-requis : Python 3.12+, Node.js 22+ et npm.
-
-Le démarrage le plus simple, sans Docker, est :
-
-```bash
-git clone https://github.com/SEOZOUMON/auto-sec-academy.git
-cd auto-sec-academy
-./scripts/dev.sh
-```
-
-Puis ouvrir http://localhost:3000.
-
-Dans Git Bash, exécuter `./scripts/dev.sh` dans le terminal. Ne pas saisir
-les lignes `AutoSec Academy est disponible...` ou `http://localhost:3000` dans
-le terminal : la première est un message d’information et la seconde doit
-être ouverte dans un navigateur.
-
-Après chaque `git pull`, arrêter le script avec `Ctrl+C`, puis le relancer :
+Installe Python 3.12, Node.js 22 ou supérieur et npm. Depuis la racine du
+projet, lance le script dans Git Bash sous Windows ou dans Bash sous Linux
+et macOS.
 
 ```bash
 ./scripts/dev.sh
 ```
 
-Les laboratoires sont accessibles depuis http://localhost:3000/labs.
+Le script crée l’environnement Python et démarre l’API avec SQLite. Ouvre
+[le parcours](http://localhost:3000), [les laboratoires](http://localhost:3000/labs)
+ou [la documentation API](http://localhost:8000/docs). Arrête les deux
+serveurs avec `Ctrl+C`. Si Bash ne trouve pas Python 3.12, renseigne
+`AUTOSEC_PYTHON` avec le chemin de son exécutable avant de lancer le script.
+Après une modification de `apps/web/package-lock.json`, relance `npm ci`
+dans `apps/web`.
 
-Le script crée automatiquement l’environnement Python, installe les
-dépendances et utilise SQLite pour le développement local. Pour arrêter les
-serveurs, appuyer sur `Ctrl+C`.
+Pour utiliser l’authentification et la synchronisation Supabase en local,
+copie `apps/web/.env.example` vers `apps/web/.env.local`, puis renseigne l’URL
+et la clé publique du projet Supabase. Le parcours et les laboratoires sont
+aussi accessibles en mode invité, avec une progression dans le navigateur.
 
-Services disponibles :
-
-- Frontend : http://localhost:3000
-- API : http://localhost:8000/docs
-- PostgreSQL : localhost:5432
-
-Docker Compose reste disponible pour utiliser PostgreSQL :
+Docker Compose démarre aussi PostgreSQL sur le port `5432`.
 
 ```bash
 docker compose up --build
 ```
 
-Le projet est organisé en monolithe modulaire pour accélérer le MVP. Les
-simulateurs seront ajoutés dans `apps/api/app/simulators` et resteront isolés
-des systèmes réels.
+## Organisation du code
+
+| Emplacement | Rôle |
+| --- | --- |
+| `apps/web/app` | Routes Next.js du parcours, des modules, des laboratoires et des comptes. |
+| `apps/web/data` | Curriculum, catalogue des laboratoires et données des exercices web. |
+| `apps/web/components` | Composants pédagogiques et espaces de travail interactifs. |
+| `apps/web/lib/learningSession.tsx`, `apps/web/lib/storage.ts` | Session de progression, stockage par compte et synchronisation Supabase. |
+| `apps/api/app` | API FastAPI, modèles SQLAlchemy, comptes API et données initiales. |
+| `supabase/migrations` | Schéma Supabase des résultats vérifiables. |
+
+Pour modifier un module ou un laboratoire affiché par le site, commence par
+`apps/web/data/curriculum.ts` ou `apps/web/data/labs.ts`. L’API FastAPI a son
+catalogue initial dans `apps/api/app/seed.py` et ses propres comptes. Côté
+web, la progression de chaque compte Supabase est conservée au format déjà
+utilisé par le projet. Les validations de leçons sont liées au compte et au
+navigateur. Les scores, statuts des modules et validations de laboratoires se
+synchronisent avec Supabase lors d’une connexion.
 
 ## Premier parcours API
 
-Le dashboard charge les parcours depuis `GET /api/v1/paths`. Un profil
-étudiant peut être créé avec `POST /api/v1/users`, puis sa progression est
-enregistrée avec
-`PUT /api/v1/users/{user_id}/progress/{module_id}`.
+Le catalogue de l’API est accessible via `GET /api/v1/paths`. Pour utiliser
+les routes privées de FastAPI, crée un compte API via `POST /api/v1/auth/register`
+ou connecte-toi via `POST /api/v1/auth/login`. Envoie le jeton retourné dans
+l’en-tête `Authorization: Bearer <access_token>`. Les routes de progression,
+de quiz, de badges, de tableau de bord et de soumission de flags vérifient le compte.
+
+Définis côté FastAPI une valeur aléatoire de 32 octets ou plus pour
+`AUTH_SECRET_KEY` si les jetons doivent survivre aux redémarrages ou fonctionner
+sur plusieurs processus. En développement, une clé temporaire est générée
+lorsqu’aucune valeur n’est configurée.
 
 Les quiz sont disponibles via `GET /api/v1/modules/{module_id}/quiz` et sont
 corrigés avec
 `POST /api/v1/users/{user_id}/modules/{module_id}/quiz/submit`. Les réponses
 correctes ne sont jamais envoyées au frontend.
-Plateforme éducative francophone de cybersécurité automobile et des systèmes embarqués.
+
+## Démonstration et résultat vérifiable
+
+- `/demo/fr` et `/demo/en` présentent le parcours de validation ECU et le TP CAN.
+- `/labs/11` propose le TP SIL/IDS, avec correction locale et rapport Markdown.
+- Depuis le TP SIL/IDS réussi, un compte Supabase peut créer un lien de
+  vérification. Le lien présente le scénario, sa version et la date de validation.
+
+Pour activer les résultats vérifiables, applique
+`supabase/migrations/20261120000000_verified_lab_results.sql` à ton projet
+Supabase de développement. Renseigne ensuite côté serveur Next.js
+`SUPABASE_VERIFICATION_SECRET_KEY` avec la clé secrète du projet et utilise les
+variables Supabase publiques déjà configurées pour l’URL et la clé publique.
+Redémarre Next.js. Garde la clé secrète hors du dépôt et des variables
+`NEXT_PUBLIC_*`.
+
+Le parcours classique conserve sa progression Supabase actuelle. Les résultats
+vérifiables du TP SIL/IDS sont enregistrés dans leur propre table après correction
+côté serveur. Pour vérifier la configuration, termine le TP avec un compte de
+test, crée le lien puis ouvre-le dans une fenêtre privée.
+
+## Vérifications
+
+Depuis `apps/web`, après `npm ci`, lance les tests de progression, le contrôle
+TypeScript et la compilation de production.
+
+```bash
+npm test
+npm run typecheck
+npm run build
+```
+
+Depuis `apps/api`, utilise l’interpréteur Python de l’environnement contenant
+les dépendances du projet. Les tests utilisent une base SQLite en mémoire.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+
+## Synchronisation GitHub dans VS Code
+
+Ouvre `CyberSecAcademy-complet` dans VS Code. Une fois le dossier approuvé,
+la tâche **AutoSec Academy · Synchroniser sur GitHub** démarre automatiquement.
+Après quelques secondes sans changement, les fichiers enregistrés déjà suivis
+sont regroupés dans un commit envoyé sur `main`.
+
+Pour inclure un nouveau fichier, ajoute-le une fois dans le panneau **Contrôle
+de code source**. Les fichiers locaux ignorés, dont `.env.local` et `dev.db`,
+restent sur cette machine. Le terminal de la tâche indique le dernier commit
+envoyé et signale les erreurs Git.
+
+Pour interrompre la synchronisation, arrête la tâche dans VS Code. Une divergence
+avec GitHub laisse les commits disponibles localement pour résolution.

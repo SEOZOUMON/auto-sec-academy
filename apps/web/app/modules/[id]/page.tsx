@@ -2,11 +2,37 @@
 
 import Link from "next/link";
 import LessonVisual from "../../../components/LessonVisuals";
+import CanFrameExplorer from "../../../components/CanFrameExplorer";
+import CanFdDbcLesson from "../../../components/CanFdDbcLesson";
+import DiagnosticLesson from "../../../components/DiagnosticLesson";
+import LinScheduleLesson from "../../../components/LinScheduleLesson";
+import FlexRayCycleLesson from "../../../components/FlexRayCycleLesson";
+import EthernetFrameLesson from "../../../components/EthernetFrameLesson";
+import DoipLesson from "../../../components/DoipLesson";
+import GatewayPolicyLesson from "../../../components/GatewayPolicyLesson";
+import TaraEvidenceLesson from "../../../components/TaraEvidenceLesson";
+import UneceEvidenceLesson from "../../../components/UneceEvidenceLesson";
+import IncidentCsmsLesson from "../../../components/IncidentCsmsLesson";
+import InterfaceAgreementLesson from "../../../components/InterfaceAgreementLesson";
+import LinuxTriageLesson from "../../../components/LinuxTriageLesson";
+import SocketcanAuditLesson from "../../../components/SocketcanAuditLesson";
+import CanAnomaliesLesson from "../../../components/CanAnomaliesLesson";
+import InterfaceReviewLesson from "../../../components/InterfaceReviewLesson";
+import SecureBootLesson from "../../../components/SecureBootLesson";
+import SecocReviewLesson from "../../../components/SecocReviewLesson";
+import IdsMetricsLesson from "../../../components/IdsMetricsLesson";
+import SilValidationLesson from "../../../components/SilValidationLesson";
+import StudyGuide, { StudyReferences } from "../../../components/StudyGuide";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { curriculum, getCurriculumModule, type CurriculumModule } from "../../../data/curriculum";
+import { lessonSources, studyGuides } from "../../../data/studyGuides";
+import { useProgressAccount } from "../../../lib/learningSession";
 import {
+  getLocalLessonReads,
   getLocalProgress,
   getLocalQuizScores,
+  isLocalProgressAccount,
+  saveLocalLessonReads,
   saveLocalProgress,
   saveLocalQuizScore,
   syncProgress,
@@ -29,6 +55,15 @@ const REQUIRED_SCORE = 90;
 
 export default function ModulePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const accountId = useProgressAccount();
+
+  if (accountId === undefined) {
+    return <main className="container" aria-busy="true"><p>Chargement de la progression…</p></main>;
+  }
+  return <ModuleContent key={JSON.stringify([id, accountId])} id={id} accountId={accountId} />;
+}
+
+function ModuleContent({ id, accountId }: { id: string; accountId: string | null }) {
   const [module, setModule] = useState<CurriculumModule | null>(null);
   const [progress, setProgress] = useState<LocalProgress | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -43,10 +78,10 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
     setAnswers({});
     setJustUnlockedQuiz(false);
 
-    const existingProgress = getLocalProgress().find((item) => item.moduleId === id) ?? null;
+    const existingProgress = getLocalProgress(accountId).find((item) => item.moduleId === id) ?? null;
     setProgress(existingProgress);
 
-    const previousScore = getLocalQuizScores().find((item) => item.moduleId === id);
+    const previousScore = getLocalQuizScores(accountId).find((item) => item.moduleId === id);
     const passedPreviously = previousScore ? previousScore.score >= REQUIRED_SCORE : false;
 
     if (found) {
@@ -70,22 +105,11 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
         });
       } else {
         setQuizResult(null);
-        try {
-          const savedReads = window.localStorage.getItem("autosec-read-lessons-" + id);
-          if (savedReads) {
-            const parsed = JSON.parse(savedReads);
-            if (Array.isArray(parsed)) {
-              setReadLessons(parsed.filter((item): item is string => typeof item === "string"));
-            }
-          } else {
-            setReadLessons([]);
-          }
-        } catch {
-          setReadLessons([]);
-        }
+        const savedReads = new Set(getLocalLessonReads(id, accountId));
+        setReadLessons(found.lessons.map((lesson) => lesson.id).filter((lessonId) => savedReads.has(lessonId)));
       }
     }
-  }, [id]);
+  }, [id, accountId]);
 
   const nextModule = useMemo(() => {
     const allModules = curriculum.flatMap((lvl) => lvl.modules);
@@ -118,16 +142,14 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
   );
 
   function markLessonRead(lessonId: string) {
+    if (!isLocalProgressAccount(accountId)) return;
     const updatedReads = readLessons.includes(lessonId)
       ? readLessons
       : [...readLessons, lessonId];
     setReadLessons(updatedReads);
 
     try {
-      window.localStorage.setItem(
-        "autosec-read-lessons-" + currentModule.id,
-        JSON.stringify(updatedReads),
-      );
+      saveLocalLessonReads(currentModule.id, accountId, updatedReads);
     } catch {
       // Ignorer
     }
@@ -153,6 +175,7 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
   }
 
   function submitQuiz() {
+    if (!isLocalProgressAccount(accountId)) return;
     const totalQuestions = currentModule.quiz.questions.length;
     if (Object.keys(answers).length !== totalQuestions) {
       setQuizResult({
@@ -234,6 +257,10 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
     }, 80);
   }
 
+  const guide = studyGuides[module.id];
+  const levelTitle = `NIVEAU ${module.level}`;
+  const levelLabel = module.levelLabel.trim().toUpperCase();
+
   return (
     <main className="container">
       <Link className="backLink" href="/">
@@ -242,7 +269,7 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
 
       <header className="moduleHero">
         <p className="eyebrow">
-          NIVEAU {module.level} · {module.levelLabel.toUpperCase()}
+          {levelTitle}{levelLabel && levelLabel !== levelTitle && ` · ${levelLabel}`}
         </p>
         <h1>{module.title}</h1>
         <p className="heroText">{module.description}</p>
@@ -256,23 +283,58 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
         </div>
       </header>
 
+      <nav className="labInstructions" aria-label="Sommaire du module">
+        <h2>Sommaire</h2>
+        <ol>
+          {module.lessons.map((lesson) => (
+            <li key={lesson.id}>
+              <a className="backLink" href={`#${lesson.id}`}>{lesson.title}</a>
+              {readLessons.includes(lesson.id) && <span> · Validée</span>}
+            </li>
+          ))}
+        </ol>
+        {guide && <a className="backLink" href="#study-guide-heading">Accéder à l’approfondissement documenté</a>}
+      </nav>
+
       {/* Liste séquentielle des leçons */}
       <section className="lessonList">
         {module.lessons.map((lesson, index) => {
           const read = readLessons.includes(lesson.id);
+          const sources = lessonSources[lesson.id];
           return (
-            <article className={`lesson ${read ? "lessonRead" : ""}`} key={lesson.id}>
+            <article className={`lesson ${read ? "lessonRead" : ""}`} id={lesson.id} key={lesson.id} style={{ scrollMarginTop: 88 }}>
               <p className="level">
                 ÉTAPE {index + 1}/{totalLessons} · {read ? "VALIDÉE ✓" : "À LIRE"}
               </p>
               <h2>{lesson.title}</h2>
               <p style={{ whiteSpace: "pre-line" }}>{lesson.content}</p>
-              <LessonVisual lessonId={lesson.id} />
+              {lesson.id === "n1-can-2" && <CanFrameExplorer />}
+              {lesson.id === "n1-can-4" && <CanFdDbcLesson />}
+              {lesson.id === "n1-diag-2" && <DiagnosticLesson />}
+              {lesson.id === "n1-diag-4" && <DoipLesson />}
+              {lesson.id === "n1-gw-1" && <GatewayPolicyLesson />}
+              {lesson.id === "n2-tara-4" && <TaraEvidenceLesson />}
+              {lesson.id === "n2-unece-4" && <UneceEvidenceLesson />}
+              {lesson.id === "n2-csms-2" && <IncidentCsmsLesson />}
+              {lesson.id === "n2-normes-4" && <InterfaceAgreementLesson />}
+              {lesson.id === "n3-linux-l1" && <LinuxTriageLesson />}
+              {lesson.id === "n3-socket-l2" && <SocketcanAuditLesson />}
+              {lesson.id === "n3-attacks-l1" && <CanAnomaliesLesson />}
+              {lesson.id === "n4-if-3" && <InterfaceReviewLesson />}
+              {lesson.id === "n4-sb-3" && <SecureBootLesson />}
+              {lesson.id === "n5-secoc-l3" && <SecocReviewLesson />}
+              {lesson.id === "n5-ids-l3" && <IdsMetricsLesson />}
+              {lesson.id === "n5-val-l3" && <SilValidationLesson />}
+              {lesson.id === "n1-bus-1" && <LinScheduleLesson />}
+              {lesson.id === "n1-bus-2" && <FlexRayCycleLesson />}
+              {lesson.id === "n1-bus-3" && <EthernetFrameLesson />}
+              {module.id !== "n1-diagnostic" && module.id !== "n1-gateway-segmentation" && module.id !== "n2-tara" && module.id !== "n2-unece" && module.id !== "n2-incident-csms" && module.id !== "n2-normes" && module.id !== "n3-linux" && module.id !== "n3-socketcan" && module.id !== "n3-attacks" && module.id !== "n4-interfaces" && module.id !== "n4-firmware" && module.id !== "n4-secureboot" && module.id !== "n5-secoc" && module.id !== "n5-ids" && module.id !== "n5-validation" && lesson.id !== "n1-bus-1" && (!sources || index === 0) && <LessonVisual lessonId={lesson.id} />}
               <ul className="keyPoints">
                 {lesson.keyPoints.map((point) => (
                   <li key={point}>{point}</li>
                 ))}
               </ul>
+              {sources && <StudyReferences sources={sources} />}
               <button
                 className={read ? "secondaryButton" : "primaryButton"}
                 onClick={() => markLessonRead(lesson.id)}
@@ -283,6 +345,8 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
           );
         })}
       </section>
+
+      {guide && <StudyGuide guide={guide} />}
 
       {/* Évaluation finale façon Coursera */}
       {!allLessonsCompleted ? (

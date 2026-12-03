@@ -6,13 +6,18 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import HTTPException, status
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-SECRET_KEY = os.getenv("AUTH_SECRET_KEY", "dev-only-change-this-secret")
+SECRET_KEY = os.getenv("AUTH_SECRET_KEY") or secrets.token_urlsafe(48)
+if len(SECRET_KEY.encode("utf-8")) < 32:
+    raise RuntimeError("AUTH_SECRET_KEY doit contenir au moins 32 octets")
+
 ALGORITHM = "HS256"
 TOKEN_EXPIRATION_HOURS = 24
 HASH_ALGORITHM = "pbkdf2_sha256"
 HASH_ITERATIONS = 600_000
+bearer_session = HTTPBearer(auto_error=False)
 
 
 def hash_password(password: str) -> str:
@@ -62,10 +67,30 @@ def create_access_token(user_id: int) -> str:
 
 def decode_access_token(token: str) -> int:
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(
+            token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]}
+        )
         return int(payload["sub"])
     except (jwt.PyJWTError, KeyError, TypeError, ValueError) as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session invalide ou expirée",
+            headers={"WWW-Authenticate": "Bearer"},
         ) from error
+
+
+def require_session(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_session),
+) -> int:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Une session API est requise",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return decode_access_token(credentials.credentials)
+
+
+def require_account(user_id: int, session_user_id: int = Depends(require_session)) -> None:
+    if user_id != session_user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accès refusé")

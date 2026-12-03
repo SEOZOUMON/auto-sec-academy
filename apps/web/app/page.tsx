@@ -1,91 +1,79 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
-import { curriculumModules } from "../data/curriculum";
 import RoadmapTree from "../components/RoadmapTree";
-import { getLocalProgress, syncFromSupabase, type LocalProgress } from "../lib/storage";
-
-const domains = [
-  { label: "Réseaux", ids: ["n1-architecture-ee", "n1-can-fondamentaux", "n1-diagnostic", "n1-lin-flexray-ethernet", "n1-gateway-segmentation"] },
-  { label: "Normes / TARA", ids: ["n2-normes", "n2-unece", "n2-tara", "n2-incident-csms"] },
-  { label: "Offensive", ids: ["n3-linux", "n3-socketcan", "n3-attacks"] },
-  { label: "Hardware / Reverse", ids: ["n4-interfaces", "n4-firmware", "n4-secureboot"] },
-  { label: "SIL / HIL", ids: ["n5-secoc", "n5-ids", "n5-validation"] },
-];
+import { curriculum, curriculumModules } from "../data/curriculum";
+import { useLearningProgress } from "../lib/learningSession";
+import styles from "./Parcours.module.css";
 
 export default function Home() {
-  const [progress, setProgress] = useState<Record<string, LocalProgress>>({});
-  const [loaded, setLoaded] = useState(false);
+  const { accountId, snapshot, refresh } = useLearningProgress();
+  const progress = Object.fromEntries((snapshot?.progress ?? []).map((entry) => [entry.moduleId, entry]));
+  const passedQuizzes = snapshot
+    ? new Set(snapshot.quizScores.filter((quiz) => quiz.passed).map((quiz) => quiz.moduleId))
+    : null;
 
-  useEffect(() => {
-    void syncFromSupabase().then((synced) => {
-      if (synced) {
-        const refreshed: Record<string, LocalProgress> = {};
-        for (const item of getLocalProgress()) refreshed[item.moduleId] = item;
-        setProgress(refreshed);
-      }
-    });
-    setProgress(Object.fromEntries(getLocalProgress().map((item) => [item.moduleId, item])));
-    setLoaded(true);
-  }, []);
-
-  const mastered = curriculumModules.filter((module) =>
-    ["completed", "mastered"].includes(progress[module.id]?.status ?? ""),
-  ).length;
-  const globalPercent = Math.round((mastered / curriculumModules.length) * 100);
-  const nextModule = curriculumModules.find(
-    (module) => !["completed", "mastered"].includes(progress[module.id]?.status ?? ""),
-  );
-  const domainProgress = useMemo(
-    () => domains.map((domain) => ({
-      ...domain,
-      percent: Math.round(
-        (domain.ids.filter((id) => ["completed", "mastered"].includes(progress[id]?.status ?? "")).length / domain.ids.length) * 100,
-      ),
-    })),
-    [progress],
-  );
+  const inProgress = curriculumModules
+    .filter((module) => progress[module.id]?.status === "in_progress" && !passedQuizzes?.has(module.id))
+    .sort((first, second) => progress[second.id].updatedAt.localeCompare(progress[first.id].updatedAt));
+  const nextModule = inProgress[0] ?? curriculumModules.find((module) =>
+    !passedQuizzes?.has(module.id) && !["completed", "mastered"].includes(progress[module.id]?.status ?? ""),
+  ) ?? curriculumModules.find((module) => !passedQuizzes?.has(module.id));
+  const nextLevel = curriculum.find((level) => level.level === nextModule?.level);
+  const passedCount = curriculumModules.filter((module) => passedQuizzes?.has(module.id)).length;
+  const percentage = Math.round((passedCount / curriculumModules.length) * 100);
 
   return (
-    <main className="container">
-      <header className="hero roadmapHero">
-        <p className="eyebrow">AUTOSEC ACADEMY · ROADMAP INTERACTIVE</p>
-        <h1>Construis ton expertise en cybersécurité automobile.</h1>
-        <p className="heroText">
-          Une carte de progression visuelle, du premier bus CAN jusqu’à la validation
-          cyber-physique SIL/HIL. Choisis une branche et avance à ton rythme.
-        </p>
+    <main className={`container ${styles.page}`}>
+      <header className={styles.heading}>
+        <h1>Parcours</h1>
+        <p>Apprends à analyser, sécuriser et valider les systèmes embarqués automobiles.</p>
       </header>
 
-      <section className="dashboardCompact" aria-label="Tableau de bord de progression">
-        <div className="masteryRing" style={{ "--progress": `${globalPercent * 3.6}deg` } as CSSProperties}>
-          <div><strong>{loaded ? `${globalPercent}%` : "..."}</strong><span>maîtrise</span></div>
+      <section className={styles.overview} aria-label="Tableau de bord de progression" aria-busy={passedQuizzes === null}>
+        <div className={styles.resume}>
+          <p className={styles.context}>{nextLevel?.label ?? "Parcours de formation"}</p>
+          <h2>{passedQuizzes === null ? "Chargement de ta progression" : nextModule?.title ?? "Tous les quiz sont réussis"}</h2>
+          {passedQuizzes !== null && nextModule && (
+            <>
+              <p className={styles.courseInfo}>{nextModule.lessons.length} leçons · {nextModule.estimatedMinutes} min estimées</p>
+              <Link className="primaryButton" href={`/modules/${nextModule.id}`}>
+                {inProgress[0] ? "Reprendre le module" : passedCount ? "Ouvrir le prochain module" : "Commencer le parcours"}
+              </Link>
+            </>
+          )}
+          {passedQuizzes !== null && !nextModule && <a className="secondaryButton" href="#roadmap">Revoir la carte des modules</a>}
         </div>
-        <div className="dashboardMain">
-          <div className="dashboardHeading">
-            <div><p className="eyebrow">TABLEAU DE BORD</p><h2>Ta progression</h2></div>
-            {nextModule && <Link className="primaryButton" href={`/modules/${nextModule.id}`}>Continuer ma formation</Link>}
-          </div>
-          <div className="domainBars">
-            {domainProgress.map((domain) => (
-              <div className="domainBar" key={domain.label}>
-                <div><span>{domain.label}</span><b>{domain.percent}%</b></div>
-                <span className="barTrack"><i style={{ width: `${domain.percent}%` }} /></span>
-              </div>
-            ))}
-          </div>
+        <div className={styles.summary}>
+          <h2>Quiz réussis</h2>
+          <p className={styles.stat}><strong>{passedQuizzes === null ? "—" : passedCount}</strong> / {curriculumModules.length}</p>
+          {passedQuizzes !== null && <progress max={curriculumModules.length} value={passedCount} aria-label="Quiz réussis dans le parcours" />}
+          <p>{passedQuizzes === null ? "Progression en cours de lecture" : `${percentage} % du parcours évalué`}</p>
         </div>
       </section>
 
-      <section className="section" id="roadmap">
-        <div className="sectionHeading">
-          <div><p className="eyebrow">DE ZÉRO À EXPERT · 5 ÉTAPES</p><h2>La carte de tes compétences</h2></div>
-          <span className="progress">{mastered}/{curriculumModules.length} compétences maîtrisées</span>
+      <section className={styles.levelSection} aria-labelledby="levels-heading">
+        <h2 id="levels-heading">Progression par niveau</h2>
+        <div className={styles.levels}>
+          {curriculum.map((level) => {
+            const passed = level.modules.filter((module) => passedQuizzes?.has(module.id)).length;
+            return (
+              <a key={level.id} className={styles.level} href={`#${level.id}`}>
+                <span>Niveau {level.level}</span>
+                <strong>{level.label}</strong>
+                {passedQuizzes !== null && <progress max={level.modules.length} value={passed} aria-label={`Quiz réussis au niveau ${level.level}`} />}
+                <span>{passedQuizzes === null ? "—" : `${passed} / ${level.modules.length} quiz`}</span>
+              </a>
+            );
+          })}
         </div>
+      </section>
+
+      <section id="roadmap" className={styles.map} aria-labelledby="roadmap-heading">
+        <h2 id="roadmap-heading">Carte des modules</h2>
         <RoadmapTree
-          onProgressChange={(item) => setProgress((current) => ({ ...current, [item.moduleId]: item }))}
+          accountId={accountId}
+          onProgressChange={refresh}
           progress={progress}
         />
       </section>
