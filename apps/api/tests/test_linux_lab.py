@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import csv
 from io import BytesIO
 import json
@@ -15,6 +16,7 @@ from pycdlib import PyCdlib
 from starlette.requests import Request
 
 from app.linux_lab import Runner, Session, authorized_session, create_seed, local_request, router, sessions
+from app.linux_terminal import HISTORY_BYTES, TerminalChannels, TerminalHistory
 
 
 def make_profiles(folder: Path) -> Path:
@@ -29,7 +31,7 @@ def make_profiles(folder: Path) -> Path:
 
 
 class LinuxLabTest(TestCase):
-    def test_new_labs_boot_from_a_disk_that_has_not_been_seeded(self):
+    def test_labs_boot_from_a_disk_that_has_not_been_seeded(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder).resolve()
             cache = local / "AutoSecAcademy" / "linux"
@@ -44,13 +46,36 @@ class LinuxLabTest(TestCase):
                     "LOCALAPPDATA": str(local), "AUTOSEC_LINUX_LAB_VBOX": str(executable),
                 }, clear=True),
             ):
-                self.assertEqual(Runner.configured().image, prepared)
-                self.assertIsNone(Runner.configured(2))
-                self.assertIsNone(Runner.configured(3))
+                for lab_id in (1, 2, 3):
+                    self.assertIsNone(Runner.configured(lab_id))
                 base = cache / "autosec-ubuntu-base.vdi"
                 base.touch()
-                self.assertEqual(Runner.configured(2).image, base)
-                self.assertEqual(Runner.configured(3).image, base)
+                for lab_id in (1, 2, 3):
+                    self.assertEqual(Runner.configured(lab_id).image, base)
+
+    def test_serial_relay_separates_terminal_output_and_keeps_a_bounded_history(self):
+        async def check():
+            channels = TerminalChannels()
+            first, second = uuid4(), uuid4()
+            channels.histories = {first: TerminalHistory(), second: TerminalHistory()}
+            reader = asyncio.StreamReader()
+            data = b"a" * HISTORY_BYTES + b"ready"
+            channels.histories[first].append(data)
+            self.assertEqual(channels.histories[first].offset, 5)
+            for packet in (
+                {"type": "output", "terminal": str(second), "data": base64.b64encode(b"separate").decode()},
+                {"type": "dashboard", "position": 2},
+                {"type": "exit", "terminal": str(first)},
+            ):
+                reader.feed_data((json.dumps(packet) + "\n").encode())
+            reader.feed_eof()
+            await channels.receive(reader)
+            self.assertTrue(channels.histories[first].output.endswith(b"ready"))
+            self.assertEqual(channels.histories[second].output, b"separate")
+            self.assertEqual(channels.position, 2)
+            self.assertTrue(channels.histories[first].exited)
+
+        asyncio.run(check())
 
     def test_only_local_course_origin_is_allowed(self):
         def visitor(ip, origin):
@@ -96,6 +121,11 @@ class LinuxLabTest(TestCase):
                 iso.get_file_from_iso_fp(user_data, rr_path="/user-data")
                 config = json.loads(user_data.getvalue().split(b"\n", 1)[1])
                 files = {item["path"]: item["content"] for item in config["write_files"]}
+                self.assertFalse(config["package_update"])
+                self.assertFalse(config["package_upgrade"])
+                self.assertIn("apt-daily.timer", config["bootcmd"][0])
+                self.assertIn('APT::Periodic::Enable "0";', files["/etc/apt/apt.conf.d/99autosec-manual"])
+                self.assertIn("/usr/local/lib/autosec/terminal.py", files["/etc/systemd/system/autosec-terminal.service"])
                 self.assertIn("0,0,0", files["/home/student/mesures.csv"])
                 self.assertTrue(files["/home/student/mesures.csv"].startswith("temps_s,vitesse_kmh,rpm\n"))
                 self.assertIn("49,2250", files["/home/student/mesures.csv"])

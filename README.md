@@ -45,15 +45,21 @@ Les exercices interactifs de mesure restent accessibles dans les Labs 10 à 29.
 
 Dans le [Lab 01](http://localhost:3000/labs/1), le [Lab 02](http://localhost:3000/labs/2)
 ou le [Lab 03](http://localhost:3000/labs/3), clique sur **Démarrer Ubuntu**.
-Le terminal Bash et l’éditeur utilisent le même dossier Ubuntu. Chaque Lab ouvre
-sa propre session et fournit son fichier `mesures.csv` et son script `atelier.py`.
+**Nouveau terminal** ouvre un autre shell Bash dans la même VM, jusqu’à douze
+par session. Les shells et l’éditeur partagent le dossier Ubuntu. Les onglets et
+le contexte de chaque shell reprennent après un rechargement de la page tant que
+la session existe. **Télécharger l’historique** enregistre le texte du terminal
+sur l’ordinateur. L’éditeur permet aussi de télécharger `atelier.py`.
+Chaque Lab fournit son propre fichier `mesures.csv` et son script `atelier.py`.
 Le combiné rejoue les mesures synthétiques du dossier. Le Lab 02 compare les
 vitesses affichées et de référence. Le Lab 03 examine les retards de livraison.
+Dans Bash, `autosec-tableau` liste les positions et `autosec-tableau 2` choisit
+la mesure 2 dans le combiné web.
 
 Le moteur local actuel utilise VirtualBox sur Windows. Depuis PowerShell, prépare
 l’image Ubuntu officielle, puis démarre le frontend et FastAPI comme d’habitude.
 Le téléchargement est conservé dans le cache local et sa somme SHA-256 est vérifiée.
-Les Labs 02 et 03 démarrent depuis l’image vierge pour initialiser leurs fichiers.
+Les trois Labs démarrent depuis l’image vierge pour installer leurs fichiers.
 Si `AUTOSEC_LINUX_LAB_IMAGE` est défini, utilise une image Ubuntu cloud vierge.
 
 ```powershell
@@ -62,11 +68,19 @@ Si `AUTOSEC_LINUX_LAB_IMAGE` est défini, utilise une image Ubuntu cloud vierge.
 
 Chaque VM temporaire utilise un réseau VirtualBox interne à sa session, sans
 route vers Internet ni dossier hôte partagé. Les commandes
-`sudo apt update` et `sudo apt install autosec-lab-data` utilisent le dépôt local
-du Lab. Ce dépôt fournit un paquet pédagogique de mesures synthétiques.
+`sudo apt update` et `sudo apt install autosec-lab-data` utilisent à la demande
+le dépôt local, qui fournit un paquet pédagogique de mesures synthétiques. Le
+démarrage prépare les fichiers du Lab et désactive les minuteurs APT.
 **Réinitialiser le Lab** remplace la VM et ses fichiers. Deux sessions locales
 peuvent tourner en parallèle. Une session expire après 15 minutes d’inactivité
 ou 90 minutes d’utilisation. Ce moteur est accessible depuis `localhost`.
+
+Pour une plateforme hébergée, Ubuntu et le moteur de virtualisation tournent côté
+serveur. L’apprenant utilise son navigateur. Le moteur actuel reste local sur
+`localhost` et le déploiement web seul ne fournit pas de VM. Un hébergement des
+ateliers nécessite un hôte de virtualisation, un accès HTTPS/WebSocket lié au
+compte de l’apprenant et un miroir de paquets dédié si le cours doit fournir
+d’autres paquets APT.
 
 ## Organisation du code
 

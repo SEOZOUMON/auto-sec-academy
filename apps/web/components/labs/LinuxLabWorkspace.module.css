@@ -51,6 +51,12 @@
 }
 .actions { margin-top: .8rem; }
 .terminal { overflow: auto; padding: .6rem; }
+.terminalActions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .7rem; }
+.terminalActions button { font-size: .82rem; }
+.terminalActions button[aria-pressed="true"] { border-color: #7dd3fc; background: #1d3347; }
+.terminalHelp { color: #b7c5d6; font-size: .85rem; margin-block: .65rem; }
+.terminalHelp summary { cursor: pointer; color: #9cd3f1; }
+.terminalHelp p { margin-block: .6rem; }
 .terminalEmpty { display: grid; place-items: center; min-height: 17rem; padding: 1rem; color: #adbdcf; }
 .result { margin-top: .85rem; padding: .7rem; }
 .result pre { margin: .35rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

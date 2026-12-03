@@ -38,6 +38,8 @@ printf 'deb [trusted=yes] file:/opt/autosec-packages ./\n' > /etc/apt/sources.li
 printf 'Acquire::Languages "none";\n' > /etc/apt/apt.conf.d/90autosec-local
 
 systemctl mask systemd-networkd-wait-online.service
+systemctl mask --now serial-getty@ttyS0.service
+chgrp dialout /dev/ttyS0
+chmod 0660 /dev/ttyS0
 systemctl daemon-reload
-systemctl enable --now autosec-python.service
-systemctl restart serial-getty@ttyS0.service
+systemctl enable --now autosec-terminal.service autosec-python.service
