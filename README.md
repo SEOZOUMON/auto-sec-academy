@@ -3,6 +3,46 @@
 Plateforme éducative francophone dédiée à la cybersécurité automobile et aux
 systèmes embarqués.
 
+## Du relevé à la preuve
+
+Dans le Lab 02, l’élève compare une vitesse affichée à une référence. Une réponse complète associe le résultat à la ligne qui permet de le vérifier. Le parcours fonctionne en mode invité.
+
+```mermaid
+flowchart LR
+    D[Mesures synthétiques] --> W[Interface Next.js]
+    W --> C[Combiné et correction]
+    W --> L[Progression locale]
+    L <-->|Compte connecté| S[Supabase]
+    W <-->|Atelier Linux| A[API FastAPI]
+    A --> V[Ubuntu sous VirtualBox]
+```
+
+### Démonstration guidée
+
+1. Après le [démarrage local](#démarrage-local), ouvrir le [Lab 02](http://localhost:3000/labs/2) en invité.
+2. Choisir une ligne du jeu de mesures. Comparer les deux vitesses et relever la référence de la ligne.
+3. Soumettre la réponse avec sa preuve. Pour comprendre la correction, comparer avec une réponse identique qui cite une autre ligne.
+4. Pour explorer un autre phénomène, passer au [Lab 03](http://localhost:3000/labs/3) et examiner les retards de livraison.
+
+### Résultats des tests ciblés
+
+Sur la [révision 130c15c](https://github.com/SEOZOUMON/auto-sec-academy/tree/130c15c), **7 tests réussis sur 7**, avec Node.js 26.13.1 et TypeScript 5.7.2. Les dépendances étaient déjà disponibles lors de cet essai.
+
+| Suite | Résultat | Vérifications |
+| --- | --- | --- |
+| [Missions](apps/web/tests/lab-investigations.test.cjs) | 3/3 | Pièces et preuves des 28 Labs 02 à 29, correction, cohérence des séries web et Ubuntu pour les Labs 02 et 03 |
+| [Progression](apps/web/tests/progress.test.cjs) | 4/4 | Synchronisation, conservation du meilleur score, isolation des comptes et reprise après erreur |
+
+Pour rejouer les tests depuis la racine du dépôt sur une installation neuve :
+
+```bash
+cd apps/web
+npm ci
+node --test tests/progress.test.cjs tests/lab-investigations.test.cjs
+```
+
+La suite de progression simule Supabase. Ces résultats ne couvrent ni un compte distant réel, ni le démarrage des VM, ni le parcours complet dans le navigateur.
+
 ## Démarrage local
 
 Installe Python 3.12, Node.js 22 ou supérieur et npm. Depuis la racine du
